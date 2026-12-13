@@ -4264,8 +4264,259 @@ const FINLY_FAQS = [
   { q: 'Can I track Cash, Bank, Credit Card, and UPI separately?', a: 'Yes. FINLY includes dedicated color-coded account wallets with instant inter-account transfers and a combined Net Worth view.' }
 ];
 
+const FINLY_INCOME_TILES = [
+  { name: 'Salary', icon: '💼' },
+  { name: 'Freelance', icon: '💻' },
+  { name: 'Investments', icon: '📈' },
+  { name: 'Bonus', icon: '🎁' },
+  { name: 'Refund', icon: '↩️' },
+  { name: 'Other Income', icon: '✨' }
+];
+
+const FINLY_ACCOUNT_META = [
+  { name: 'Cash', base: 1450, bg: 'from-emerald-600 to-teal-700', accent: 'text-emerald-300', icon: '💵' },
+  { name: 'Bank', base: 12400, bg: 'from-sky-600 to-blue-700', accent: 'text-sky-300', icon: '🏦' },
+  { name: 'Credit Card', base: 3200, bg: 'from-orange-500 to-amber-600', accent: 'text-amber-300', icon: '💳' },
+  { name: 'UPI', base: 23542, bg: 'from-violet-600 to-indigo-700', accent: 'text-violet-300', icon: '⚡' }
+];
+
+const getFinlyCategoryIcon = (name) => {
+  const found = [...FINLY_CATEGORY_TILES, ...FINLY_INCOME_TILES].find((c) => c.name === name);
+  return found ? found.icon : '💸';
+};
+
+// ============================================================================
+// FINLY HERO-TO-FOOTER LIVING CASHFLOW RIBBONS CANVAS (60FPS, z-0)
+// - Continuous Teal (₹) & Gold ($) silk splines from Hero down to Footer
+// - Radiant glowing ₹ and $ symbols riding the ribbon curves left-to-right
+// - Longer-lingering floating currency dust (₹, $, €) with gentle fade plateau
+// ============================================================================
+
+const FinlyCashflowRibbonsCanvas = ({ isDark }) => {
+  const canvasRef = useRef(null);
+  const darkRef = useRef(isDark);
+
+  useEffect(() => {
+    darkRef.current = isDark;
+  }, [isDark]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let rafId = 0;
+    let w = window.innerWidth;
+    let h = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const resize = () => {
+      w = window.innerWidth;
+      h = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const pointer = { ny: 0 };
+    const onMove = (e) => {
+      pointer.ny = (e.clientY / Math.max(1, h) - 0.5) * 2;
+    };
+    window.addEventListener('mousemove', onMove, { passive: true });
+
+    // Longer-lingering floating currency dust (slower drift + smooth broad fade plateau)
+    const symbols = ['₹', '$', '€', '₹', '₹'];
+    const glyphCount = w < 640 ? 16 : 24;
+    const glyphs = Array.from({ length: glyphCount }, (_, i) => ({
+      x: Math.random(),
+      y: Math.random(),
+      vy: 0.00008 + Math.random() * 0.00014,
+      vx: (Math.random() - 0.5) * 0.00007,
+      char: symbols[i % symbols.length],
+      size: 11 + Math.random() * 9,
+      phase: Math.random() * Math.PI * 2,
+      gold: i % 3 === 0
+    }));
+
+    const bundles = [
+      { type: 'teal', symbol: '₹', strands: 9, yBase: 0.56, slope: -0.2, amp: 50, freq: 1.55, speed: 0.62 },
+      { type: 'gold', symbol: '$', strands: 7, yBase: 0.69, slope: -0.11, amp: 42, freq: 1.25, speed: 0.5 }
+    ];
+
+    let smoothScroll = 0;
+    let t = 0;
+
+    const animate = () => {
+      t += 0.015;
+      const isLight = !darkRef.current;
+      const targetScroll = (window.scrollY || 0) / Math.max(1, h);
+      smoothScroll += (targetScroll - smoothScroll) * 0.08;
+      ctx.clearRect(0, 0, w, h);
+
+      // Calm Teal & Warm Gold Ambient Corner Glow
+      const g1 = ctx.createRadialGradient(w * 0.78, h * 0.22, 10, w * 0.78, h * 0.22, w * 0.52);
+      g1.addColorStop(0, isLight ? 'rgba(2, 132, 199, 0.13)' : 'rgba(0, 212, 255, 0.14)');
+      g1.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g1;
+      ctx.fillRect(0, 0, w, h);
+
+      const g2 = ctx.createRadialGradient(w * 0.22, h * 0.78, 10, w * 0.22, h * 0.78, w * 0.48);
+      g2.addColorStop(0, isLight ? 'rgba(217, 119, 6, 0.09)' : 'rgba(255, 184, 0, 0.10)');
+      g2.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g2;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.save();
+      ctx.globalCompositeOperation = isLight ? 'source-over' : 'lighter';
+
+      bundles.forEach((b) => {
+        const isGold = b.type === 'gold';
+        const scrollWaveOffset = Math.sin(smoothScroll * 1.35 + (isGold ? 1.2 : 0)) * 26;
+
+        // Wide volumetric ribbon sheen
+        ctx.beginPath();
+        for (let x = -20; x <= w + 20; x += 22) {
+          const p = x / Math.max(1, w);
+          const y =
+            h * b.yBase +
+            scrollWaveOffset +
+            (p - 0.5) * h * b.slope +
+            Math.sin(p * Math.PI * b.freq + t * b.speed) * b.amp +
+            pointer.ny * 16;
+          if (x === -20) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = isGold
+          ? isLight ? 'rgba(217, 119, 6, 0.07)' : 'rgba(255, 184, 0, 0.09)'
+          : isLight ? 'rgba(2, 132, 199, 0.08)' : 'rgba(0, 212, 255, 0.11)';
+        ctx.lineWidth = 42;
+        ctx.stroke();
+
+        // Crisp silk filaments inside each ribbon
+        for (let s = 0; s < b.strands; s++) {
+          const norm = (s / (b.strands - 1)) * 2 - 1;
+          ctx.beginPath();
+          for (let x = -20; x <= w + 20; x += 18) {
+            const p = x / Math.max(1, w);
+            const waveA = Math.sin(p * Math.PI * b.freq + t * b.speed + norm * 0.42) * b.amp;
+            const waveB = Math.cos(p * Math.PI * 2.1 - t * 0.4 + s) * 13;
+            const y =
+              h * b.yBase +
+              scrollWaveOffset +
+              (p - 0.5) * h * b.slope +
+              waveA +
+              waveB +
+              norm * 24 +
+              pointer.ny * (14 + norm * 7);
+            if (x === -20) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          const centerBoost = 1 - Math.abs(norm) * 0.55;
+          const alpha = (isLight ? 0.30 : 0.38) * centerBoost;
+          ctx.strokeStyle = isGold
+            ? isLight ? `rgba(217, 119, 6, ${alpha})` : `rgba(255, 196, 46, ${alpha})`
+            : isLight ? `rgba(2, 132, 199, ${alpha})` : `rgba(0, 224, 255, ${alpha})`;
+          ctx.lineWidth = Math.abs(norm) < 0.25 ? 1.5 : 0.8;
+          ctx.stroke();
+        }
+
+        // Flowing luminous currency symbol (₹ on Teal, $ on Gold) with radiant shine
+        const beadP = ((t * (isGold ? 0.105 : 0.135)) % 1.2) - 0.1;
+        const bx = beadP * w;
+        const spineY = (pVal) =>
+          h * b.yBase +
+          scrollWaveOffset +
+          (pVal - 0.5) * h * b.slope +
+          Math.sin(pVal * Math.PI * b.freq + t * b.speed) * b.amp +
+          pointer.ny * 16;
+        const by = spineY(beadP);
+        const nextBy = spineY(beadP + 0.01);
+        const slopeAngle = Math.max(-0.28, Math.min(0.28, Math.atan2(nextBy - by, w * 0.01)));
+
+        const rad = ctx.createRadialGradient(bx, by, 2, bx, by, 30);
+        rad.addColorStop(0, isGold ? 'rgba(255, 225, 125, 0.58)' : 'rgba(155, 245, 255, 0.58)');
+        rad.addColorStop(0.42, isGold ? 'rgba(255, 184, 0, 0.28)' : 'rgba(0, 212, 255, 0.28)');
+        rad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = rad;
+        ctx.beginPath();
+        ctx.arc(bx, by, 30, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(slopeAngle);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '900 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.shadowColor = isGold ? '#ffb800' : '#00d4ff';
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = isLight
+          ? (isGold ? '#b45309' : '#0369a1')
+          : (isGold ? '#fff3c4' : '#e0fbff');
+        ctx.fillText(b.symbol, 0, 0);
+        ctx.restore();
+      });
+
+      ctx.restore();
+
+      // Longer-lingering floating currency dust (broad slow fade plateau + smooth edge fade)
+      glyphs.forEach((g) => {
+        g.y -= g.vy;
+        g.x += g.vx;
+        if (g.y < -0.06) {
+          g.y = 1.06;
+          g.x = Math.random();
+        }
+        if (g.x < -0.05) g.x = 1.05;
+        if (g.x > 1.05) g.x = -0.05;
+
+        const slowWave = 0.5 + 0.5 * Math.sin(t * 0.42 + g.phase);
+        const lingerPulse = 0.38 + 0.62 * Math.pow(slowWave, 0.55);
+        const edgeFade = Math.min(1, Math.min((g.y + 0.05) / 0.12, (1.05 - g.y) / 0.12));
+        const alpha = (isLight ? 0.22 : 0.27) * lingerPulse * Math.max(0, edgeFade);
+
+        ctx.font = `800 ${g.size}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        ctx.fillStyle = g.gold
+          ? isLight ? `rgba(217, 119, 6, ${alpha})` : `rgba(255, 196, 46, ${alpha})`
+          : isLight ? `rgba(2, 132, 199, ${alpha})` : `rgba(56, 224, 255, ${alpha})`;
+        ctx.fillText(g.char, g.x * w, g.y * h);
+      });
+
+      rafId = requestAnimationFrame(animate);
+    };
+
+    rafId = requestAnimationFrame(animate);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('mousemove', onMove);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="fixed inset-0 z-0 pointer-events-none"
+      aria-hidden="true"
+    />
+  );
+};
+
+// ============================================================================
+// ALL 9 UNIQUE FINLY REAL INTERFACE SHOWCASE CARDS (ZERO DUPLICATES)
+// ============================================================================
+
 const FinlySpotlightPreview = ({ screenId }) => {
   const isLight = screenId === 'home-light';
+
+  // 01 & 02: Home Dashboard (Dark & Daylight)
   if (screenId === 'home-dark' || screenId === 'home-light') {
     return (
       <div className={`w-full h-full p-3.5 flex flex-col justify-between text-[9px] ${isLight ? 'bg-[#EDF5F9] text-slate-900' : 'bg-[#031B26] text-white'}`}>
@@ -4293,176 +4544,416 @@ const FinlySpotlightPreview = ({ screenId }) => {
         <div className={`rounded-xl p-2.5 flex items-center justify-between ${isLight ? 'bg-white shadow-sm' : 'bg-[#062C3D]'}`}>
           <div>
             <div className="text-[7.5px] opacity-65">NET WORTH</div>
-            <div className="font-black text-sm text-cyan-400">₹23,542.00</div>
+            <div className="font-black text-sm text-cyan-400">₹40,592.00</div>
           </div>
           <Landmark className="w-4 h-4 text-cyan-400" />
         </div>
         <div className={`rounded-xl p-2 text-[8px] flex items-center gap-1.5 ${isLight ? 'bg-white' : 'bg-[#052635]'}`}>
           <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <span className="truncate">Food &amp; Dining insight active</span>
+          <span className="truncate">Bills &amp; Utilities 35% of spend</span>
         </div>
       </div>
     );
   }
-  if (screenId === 'accounts') {
+
+  // 03: Transactions Ledger
+  if (screenId === 'txns') {
     return (
-      <div className="w-full h-full bg-[#031B26] text-white p-3.5 flex flex-col justify-between text-[9px]">
-        <div className="font-extrabold text-xs">Accounts · ₹23,542</div>
-        <div className="space-y-1.5 my-auto">
+      <div className="w-full h-full bg-[#031B26] text-white p-3.5 flex flex-col justify-between text-[8.5px]">
+        <div className="flex items-center justify-between">
+          <span className="font-extrabold text-xs">Transactions</span>
+          <span className="text-[7.5px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-bold">Dec 2026</span>
+        </div>
+        <div className="grid grid-cols-3 gap-1 text-center">
+          <div className="rounded-lg bg-[#062C3D] py-1.5">
+            <div className="text-[7px] text-amber-400 font-bold">SPENT</div>
+            <div className="font-black text-[9px]">₹8,100</div>
+          </div>
+          <div className="rounded-lg bg-[#062C3D] py-1.5">
+            <div className="text-[7px] text-cyan-400 font-bold">EARNED</div>
+            <div className="font-black text-[9px]">₹72,000</div>
+          </div>
+          <div className="rounded-lg bg-[#062C3D] py-1.5">
+            <div className="text-[7px] text-emerald-400 font-bold">NET</div>
+            <div className="font-black text-[9px]">₹63.9k</div>
+          </div>
+        </div>
+        <div className="space-y-1.5">
           {[
-            ['Cash', '₹0.00', 'bg-emerald-600'],
-            ['Bank', '₹0.00', 'bg-sky-600'],
-            ['Credit Card', '₹0.00', 'bg-orange-500'],
-            ['UPI', '₹23,542.00', 'bg-violet-600']
-          ].map(([n, b, bg]) => (
-            <div key={n} className={`rounded-xl ${bg} px-3 py-2 flex items-center justify-between font-bold`}>
-              <span>{n}</span>
-              <span>{b}</span>
+            ['💆 Personal Care', 'UPI · 10 Dec', '-₹700', 'text-amber-400'],
+            ['🍽️ Food & Dining', 'UPI · 09 Dec', '-₹600', 'text-amber-400'],
+            ['❤️ Health Clinic', 'UPI · 08 Dec', '-₹2,500', 'text-amber-400'],
+            ['💼 Monthly Salary', 'Bank · 02 Dec', '+₹72,000', 'text-cyan-400']
+          ].map(([t, s, a, c]) => (
+            <div key={t} className="rounded-xl bg-[#062C3D] px-2.5 py-1.5 flex items-center justify-between gap-1">
+              <div className="min-w-0">
+                <div className="font-bold truncate">{t}</div>
+                <div className="text-[7px] text-slate-400">{s}</div>
+              </div>
+              <span className={`font-black shrink-0 ${c}`}>{a}</span>
             </div>
           ))}
         </div>
       </div>
     );
   }
-  if (screenId === 'analytics') {
-    return <AppScreenVisual slug="finly" variant="right" />;
-  }
-  if (screenId === 'txns') {
-    return <AppScreenVisual slug="finly" variant="left" />;
-  }
-  return (
-    <div className="w-full h-full bg-[#031B26] text-white p-3.5 flex flex-col justify-between text-[9px]">
-      <div className="font-extrabold text-xs uppercase tracking-wider text-cyan-300">{screenId}</div>
-      <div className="space-y-2 my-auto">
-        <div className="rounded-xl bg-[#062C3D] p-3 border border-cyan-400/20">
-          <div className="text-amber-300 font-bold">100% Local SQLite Vault</div>
-          <div className="text-slate-300 text-[8.5px] mt-1">PDF Reports · CSV Ledger · Full JSON Backup</div>
+
+  // 04: 3-Second Quick Add
+  if (screenId === 'add') {
+    return (
+      <div className="w-full h-full bg-[#031B26] text-white p-3.5 flex flex-col justify-between text-[8.5px]">
+        <div className="font-extrabold text-xs">Quick Add</div>
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#062C3D] text-center font-bold text-[8px]">
+          <span className="py-1 rounded-lg bg-amber-400 text-slate-950">Expense</span>
+          <span className="py-1 text-slate-300">Income</span>
+          <span className="py-1 text-slate-300">Transfer</span>
         </div>
-        <div className="rounded-xl bg-[#052534] p-2.5 flex items-center justify-between">
-          <span>Offline Ready</span>
-          <span className="text-emerald-400 font-bold">Active</span>
+        <div className="rounded-xl bg-[#062C3D] p-2.5 text-center border border-cyan-400/25">
+          <div className="text-[7.5px] text-slate-400">AMOUNT</div>
+          <div className="text-xl font-black text-cyan-300">₹600.00</div>
+        </div>
+        <div className="grid grid-cols-3 gap-1.5 text-center">
+          {[
+            ['🍽️', 'Food', true],
+            ['🛒', 'Grocery', false],
+            ['🚗', 'Travel', false],
+            ['🧾', 'Bills', false],
+            ['❤️', 'Health', false],
+            ['🛍️', 'Shop', false]
+          ].map(([ico, lbl, sel]) => (
+            <div key={lbl} className={`rounded-lg py-1.5 border ${sel ? 'bg-cyan-400/20 border-cyan-400 text-cyan-200' : 'bg-[#062C3D] border-white/5 text-slate-300'}`}>
+              <div className="text-[11px]">{ico}</div>
+              <div className="text-[7px] font-bold">{lbl}</div>
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-1 text-[7.5px]">
+          <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 font-bold">🍕 food</span>
+          <span className="px-2 py-0.5 rounded-full bg-cyan-400/20 text-cyan-300 font-bold">⚡ UPI</span>
         </div>
       </div>
+    );
+  }
+
+  // 05: Visual Analytics
+  if (screenId === 'analytics') {
+    return (
+      <div className="w-full h-full bg-[#031B26] text-white p-3.5 flex flex-col justify-between text-[8.5px]">
+        <div className="flex items-center justify-between">
+          <span className="font-extrabold text-xs">Analytics</span>
+          <span className="text-[7.5px] px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 font-bold">MONTH</span>
+        </div>
+        <div className="rounded-xl bg-[#062C3D] p-2.5">
+          <div className="text-[7.5px] text-slate-400 mb-2">Daily Cash Flow</div>
+          <div className="flex items-end justify-between gap-1 h-16">
+            {[36, 70, 28, 92, 54, 42, 68].map((h, i) => (
+              <div key={i} style={{ height: `${h}%` }} className={`flex-1 rounded-t ${i === 3 ? 'bg-cyan-400' : 'bg-gradient-to-t from-amber-500 to-amber-300'}`} />
+            ))}
+          </div>
+        </div>
+        <div className="rounded-xl bg-[#062C3D] p-2.5 flex items-center gap-2.5">
+          <svg viewBox="0 0 64 64" className="w-14 h-14 -rotate-90 shrink-0">
+            <circle cx="32" cy="32" r="22" fill="none" stroke="#0B3B50" strokeWidth="7" />
+            <circle cx="32" cy="32" r="22" fill="none" stroke="#38BDF8" strokeWidth="7" strokeDasharray="50 138" />
+            <circle cx="32" cy="32" r="22" fill="none" stroke="#F43F5E" strokeWidth="7" strokeDasharray="42 138" strokeDashoffset="-50" />
+            <circle cx="32" cy="32" r="22" fill="none" stroke="#FBBF24" strokeWidth="7" strokeDasharray="30 138" strokeDashoffset="-92" />
+          </svg>
+          <div className="space-y-1 text-[7.5px] min-w-0">
+            <div className="font-bold text-cyan-300">Bills 36%</div>
+            <div className="font-bold text-rose-400">Health 31%</div>
+            <div className="font-bold text-amber-300">Food 18%</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 06: Multi-Account Balances
+  if (screenId === 'accounts') {
+    return (
+      <div className="w-full h-full bg-[#031B26] text-white p-3.5 flex flex-col justify-between text-[9px]">
+        <div className="flex items-center justify-between">
+          <span className="font-extrabold text-xs">Accounts</span>
+          <span className="text-[8px] font-bold text-cyan-300">₹40,592</span>
+        </div>
+        <div className="space-y-2 my-auto">
+          {[
+            ['💵 Cash', '₹1,450.00', 'bg-emerald-600'],
+            ['🏦 Bank', '₹12,400.00', 'bg-sky-600'],
+            ['💳 Credit Card', '₹3,200.00', 'bg-orange-500'],
+            ['⚡ UPI', '₹23,542.00', 'bg-violet-600']
+          ].map(([n, b, bg]) => (
+            <div key={n} className={`rounded-xl ${bg} px-3 py-2 flex items-center justify-between font-bold shadow`}>
+              <span>{n}</span>
+              <span>{b}</span>
+            </div>
+          ))}
+        </div>
+        <div className="text-[7.5px] text-center text-cyan-300/80 font-semibold">Zero Bank Logins Required</div>
+      </div>
+    );
+  }
+
+  // 07: Budget Manager
+  if (screenId === 'budgets') {
+    return (
+      <div className="w-full h-full bg-[#031B26] text-white p-3.5 flex flex-col justify-between text-[8.5px]">
+        <div className="flex items-center justify-between">
+          <span className="font-extrabold text-xs">Budget Manager</span>
+          <span className="text-[7.5px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">ON TRACK</span>
+        </div>
+        <div className="rounded-xl bg-[#062C3D] p-2.5 space-y-1.5 border border-cyan-400/20">
+          <div className="flex justify-between font-bold">
+            <span>Monthly Limit</span>
+            <span className="text-cyan-300">45% used</span>
+          </div>
+          <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+            <div className="w-[45%] h-full bg-gradient-to-r from-cyan-400 to-emerald-400" />
+          </div>
+          <div className="text-[7.5px] text-amber-300">Alert slider set at 80%</div>
+        </div>
+        <div className="space-y-1.5">
+          {[
+            ['🧾 Bills & Utilities', 72, 'bg-cyan-400'],
+            ['❤️ Health', 62, 'bg-amber-400'],
+            ['🍽️ Food & Dining', 30, 'bg-emerald-400']
+          ].map(([n, pct, bar]) => (
+            <div key={n} className="rounded-lg bg-[#062C3D] p-2 space-y-1">
+              <div className="flex justify-between font-bold text-[8px]">
+                <span>{n}</span>
+                <span>{pct}%</span>
+              </div>
+              <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                <div style={{ width: `${pct}%` }} className={`h-full ${bar}`} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // 08: Custom Categories
+  if (screenId === 'categories') {
+    return (
+      <div className="w-full h-full bg-[#031B26] text-white p-3.5 flex flex-col justify-between text-[8.5px]">
+        <div className="flex items-center justify-between">
+          <span className="font-extrabold text-xs">Categories</span>
+          <span className="text-[7.5px] text-amber-300 font-bold">25+ Built-in</span>
+        </div>
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#062C3D] text-center font-bold text-[8px]">
+          <span className="py-1 rounded-lg bg-cyan-400 text-slate-950">Expense</span>
+          <span className="py-1 text-slate-300">Income</span>
+        </div>
+        <div className="grid grid-cols-3 gap-1.5 my-auto text-center">
+          {FINLY_CATEGORY_TILES.slice(0, 9).map((c) => (
+            <div key={c.name} className="rounded-xl bg-[#062C3D] p-2 border border-white/5">
+              <div className="text-sm">{c.icon}</div>
+              <div className="text-[6.8px] font-bold truncate mt-0.5 text-slate-200">{c.name.split(' ')[0]}</div>
+            </div>
+          ))}
+        </div>
+        <div className="py-1.5 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-300 font-bold text-center text-[8px]">
+          + Create Custom Category
+        </div>
+      </div>
+    );
+  }
+
+  // 09: Export & Backup
+  return (
+    <div className="w-full h-full bg-[#031B26] text-white p-3.5 flex flex-col justify-between text-[8.5px]">
+      <div className="font-extrabold text-xs">Export &amp; Backup</div>
+      <div className="space-y-2 my-auto">
+        <div className="rounded-xl bg-[#062C3D] p-2.5 border border-cyan-400/25 flex items-center justify-between">
+          <div>
+            <div className="font-extrabold text-cyan-300">Monthly PDF Report</div>
+            <div className="text-[7px] text-slate-400">Clean print-ready summary</div>
+          </div>
+          <FileText className="w-4 h-4 text-cyan-400 shrink-0" />
+        </div>
+        <div className="rounded-xl bg-[#062C3D] p-2.5 border border-emerald-400/25 flex items-center justify-between">
+          <div>
+            <div className="font-extrabold text-emerald-300">CSV Ledger Sheet</div>
+            <div className="text-[7px] text-slate-400">Excel &amp; Sheets ready</div>
+          </div>
+          <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0" />
+        </div>
+        <div className="rounded-xl bg-[#062C3D] p-2.5 border border-amber-400/30 flex items-center justify-between">
+          <div>
+            <div className="font-extrabold text-amber-300">Full JSON Vault Backup</div>
+            <div className="text-[7px] text-slate-400">Local file or Google Drive</div>
+          </div>
+          <HardDrive className="w-4 h-4 text-amber-400 shrink-0" />
+        </div>
+      </div>
+      <div className="text-[7.5px] font-mono text-center text-slate-400">100% Portable · Offline Owned</div>
     </div>
   );
 };
 
+// ============================================================================
+// UPGRADED "CHAOS TO CLARITY" OPTICAL REVEAL LENS
+// - Dense scattered receipts, UPI debits, sticky bills, SMS pings underneath
+// - Visible glowing cyan-to-gold optical ring following hover & touch-drag
+// ============================================================================
+
 const FinlyChaosToClarity = ({ isDark }) => {
   const containerRef = useRef(null);
   const [fullReveal, setFullReveal] = useState(false);
-  const [lens, setLens] = useState({ x: 52, y: 50, active: false });
+  const [lens, setLens] = useState({ x: 54, y: 50, px: 0, py: 0, active: false });
 
-  const updatePos = (clientX, clientY) => {
+  const updatePos = useCallback((clientX, clientY) => {
     const r = containerRef.current?.getBoundingClientRect();
     if (!r) return;
+    const clampedX = Math.max(24, Math.min(r.width - 24, clientX - r.left));
+    const clampedY = Math.max(24, Math.min(r.height - 24, clientY - r.top));
     setLens({
-      x: Math.max(8, Math.min(92, ((clientX - r.left) / r.width) * 100)),
-      y: Math.max(10, Math.min(90, ((clientY - r.top) / r.height) * 100)),
+      x: (clampedX / Math.max(1, r.width)) * 100,
+      y: (clampedY / Math.max(1, r.height)) * 100,
+      px: clampedX,
+      py: clampedY,
       active: true
     });
-  };
+  }, []);
+
+  const chaosItems = [
+    { head: 'UPI DEBIT · ₹320', body: 'Roast Coffee · Ref #88412 · 09:12 AM', tag: 'SMS', rot: -3.2, border: 'border-rose-500/35' },
+    { head: 'BILL OVERDUE · ₹2,900', body: 'Municipal Water & Power Notice', tag: 'URGENT', rot: 2.6, border: 'border-amber-500/40' },
+    { head: 'PAPER RECEIPT · ₹600', body: 'Dinner Split (Wait—who paid?)', tag: 'CRUMPLED', rot: -2.1, border: 'border-orange-500/35' },
+    { head: 'CARD SWIPE · ₹2,500', body: 'Pharmacy + Lab Test · HDFC ****4102', tag: 'ALERT', rot: 3.4, border: 'border-rose-500/35' },
+    { head: 'CASH SPENT · ₹400', body: 'Morning veggies — forgot to note', tag: 'LOST?', rot: -4.0, border: 'border-amber-400/30' },
+    { head: 'IRCTC · ₹1,000', body: 'Weekend Train Ticket · Debited', tag: 'MAIL', rot: 1.9, border: 'border-rose-400/30' },
+    { head: 'SALON · ₹700', body: 'Paid via QR · No category assigned', tag: 'UPI', rot: -1.8, border: 'border-orange-400/30' },
+    { head: 'BUDGET CHECK??', body: 'How much is even left this month?', tag: 'CHAOS', rot: 2.8, border: 'border-rose-500/40' }
+  ];
+
+  const lensRadius = lens.active ? 148 : 112;
 
   return (
     <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
         <div className="space-y-2 max-w-2xl">
           <div className="text-xs font-mono font-bold uppercase tracking-[0.2em] text-amber-400">
-            CHAOS TO CLARITY
+            CHAOS TO CLARITY · INTERACTIVE OPTICAL LENS
           </div>
           <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08]">
             Sweep away scattered spends.
           </h2>
           <p className={`text-sm sm:text-base ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-            Move your cursor or finger across raw daily receipts and UPI pings to reveal FINLY&apos;s calm Net Worth &amp; Budget view.
+            Hover with your cursor or drag your finger across raw UPI pings and crumpled receipts to illuminate FINLY&apos;s calm organized dashboard underneath.
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => setFullReveal((v) => !v)}
-          className="self-start sm:self-end px-5 py-3 rounded-xl text-xs font-extrabold bg-gradient-to-r from-cyan-400 to-amber-300 text-slate-950 hover:scale-[1.02] transition-transform"
+          className="self-start sm:self-end px-5 py-3 rounded-xl text-xs font-extrabold bg-gradient-to-r from-cyan-400 to-amber-300 text-slate-950 shadow-lg shadow-cyan-500/20 hover:scale-[1.02] transition-transform"
         >
-          {fullReveal ? 'Reset View' : 'Reveal Full Clarity'}
+          {fullReveal ? 'Reset Optical Lens' : 'Reveal Full Clarity'}
         </button>
       </div>
 
       <div
         ref={containerRef}
         onMouseMove={(e) => !fullReveal && updatePos(e.clientX, e.clientY)}
+        onMouseEnter={(e) => !fullReveal && updatePos(e.clientX, e.clientY)}
         onMouseLeave={() => setLens((l) => ({ ...l, active: false }))}
+        onTouchStart={(e) => {
+          if (!fullReveal && e.touches[0]) updatePos(e.touches[0].clientX, e.touches[0].clientY);
+        }}
         onTouchMove={(e) => {
           if (!fullReveal && e.touches[0]) updatePos(e.touches[0].clientX, e.touches[0].clientY);
         }}
-        className="relative rounded-[2.2rem] border border-cyan-400/25 overflow-hidden min-h-[340px] sm:min-h-[380px] select-none bg-[#04111A]"
+        className="relative rounded-[2.2rem] border border-cyan-400/30 overflow-hidden min-h-[380px] sm:min-h-[410px] select-none bg-[#040E17] shadow-2xl cursor-crosshair touch-pan-y"
       >
-        {/* Bottom Layer: Scattered Chaos */}
-        <div className="p-6 sm:p-10 grid sm:grid-cols-3 gap-4 opacity-90">
-          {[
-            ['UPI Debit · ₹320', 'Coffee Roasters · 09:12 AM'],
-            ['SMS Alert · ₹2,900', 'Water & Utility Bill Due'],
-            ['Paper Receipt · ₹600', 'Dinner Split (Forgot Who Paid?)'],
-            ['Card Swipe · ₹2,500', 'Pharmacy & Clinic Visit'],
-            ['Cash Spent · ₹400', 'Morning Vegetables'],
-            ['Train Booking · ₹1,000', 'Weekend Ticket Confirmation']
-          ].map(([t, s], idx) => (
+        {/* Bottom Layer: Dense Scattered Financial Chaos */}
+        <div className="p-5 sm:p-9 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 opacity-95">
+          {chaosItems.map((it) => (
             <div
-              key={t}
-              style={{ transform: `rotate(${idx % 2 === 0 ? -1.5 : 1.8}deg)` }}
-              className="rounded-2xl p-4 bg-[#0B1D2B] border border-rose-500/25 text-white"
+              key={it.head}
+              style={{ transform: `rotate(${it.rot}deg)` }}
+              className={`rounded-2xl p-3.5 sm:p-4 bg-[#0B1926]/95 border ${it.border} text-white shadow-lg`}
             >
-              <div className="text-xs font-extrabold text-amber-300">{t}</div>
-              <div className="text-[11px] text-slate-400 mt-1">{s}</div>
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[9px] font-mono font-black px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300">
+                  {it.tag}
+                </span>
+                <span className="text-[9px] font-mono text-slate-500">UNSORTED</span>
+              </div>
+              <div className="text-xs font-extrabold text-amber-300 mt-2">{it.head}</div>
+              <div className="text-[10.5px] text-slate-400 mt-1 leading-snug">{it.body}</div>
             </div>
           ))}
         </div>
 
-        {/* Top Revealed Layer: Calm FINLY Dashboard */}
+        {/* Top Revealed Layer: Serene Organized FINLY Dashboard */}
         <div
           style={{
             clipPath: fullReveal
               ? 'circle(150% at 50% 50%)'
-              : `circle(${lens.active ? 145 : 110}px at ${lens.x}% ${lens.y}%)`,
-            transition: fullReveal ? 'clip-path 550ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
+              : `circle(${lensRadius}px at ${lens.x}% ${lens.y}%)`,
+            transition: fullReveal ? 'clip-path 560ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
           }}
-          className="absolute inset-0 bg-gradient-to-br from-[#05293A] via-[#041D29] to-[#02121A] p-6 sm:p-10 flex flex-col justify-between text-white"
+          className="absolute inset-0 bg-gradient-to-br from-[#062C3E] via-[#041D2A] to-[#021119] p-6 sm:p-10 flex flex-col justify-between text-white pointer-events-none"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <FinlyOriginalLogo size={36} />
+            <div className="flex items-center gap-3">
+              <FinlyOriginalLogo size={38} />
               <div>
-                <div className="text-xs font-mono text-cyan-300 uppercase tracking-widest">FINLY CLARITY VIEW</div>
-                <div className="text-lg font-extrabold">December 2026 Organized</div>
+                <div className="text-[10px] font-mono text-cyan-300 uppercase tracking-widest">FINLY CLARITY LENS</div>
+                <div className="text-lg sm:text-xl font-extrabold">December 2026 · Fully Organized</div>
               </div>
             </div>
-            <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold border border-emerald-400/30">
-              100% Offline SQLite
+            <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold border border-emerald-400/35">
+              100% Local SQLite Vault
             </span>
           </div>
 
           <div className="grid sm:grid-cols-3 gap-4 my-4">
-            <div className="rounded-2xl bg-[#07364B]/90 border border-cyan-400/25 p-4">
+            <div className="rounded-2xl bg-[#07364B]/90 border border-cyan-400/30 p-4">
               <div className="text-[10px] font-mono text-amber-300">TOTAL SPENDING</div>
               <div className="text-2xl font-black mt-1">₹8,100.00</div>
-              <div className="text-[11px] text-slate-300 mt-1">6 tagged expenses categorized</div>
+              <div className="text-[11px] text-slate-300 mt-1">6 tagged expenses · 0 guesswork</div>
             </div>
-            <div className="rounded-2xl bg-[#07364B]/90 border border-cyan-400/25 p-4">
+            <div className="rounded-2xl bg-[#07364B]/90 border border-cyan-400/30 p-4">
               <div className="text-[10px] font-mono text-cyan-300">NET BALANCE</div>
               <div className="text-2xl font-black mt-1 text-amber-300">₹63,900.00</div>
-              <div className="text-[11px] text-slate-300 mt-1">From ₹72,000.00 income</div>
+              <div className="text-[11px] text-slate-300 mt-1">Net Worth: ₹40,592 across 4 wallets</div>
             </div>
-            <div className="rounded-2xl bg-[#07364B]/90 border border-cyan-400/25 p-4">
-              <div className="text-[10px] font-mono text-emerald-300">BUDGET STATUS</div>
-              <div className="text-2xl font-black mt-1 text-emerald-300">On Track</div>
-              <div className="h-1.5 rounded-full bg-slate-800 mt-2 overflow-hidden">
+            <div className="rounded-2xl bg-[#07364B]/90 border border-emerald-400/30 p-4">
+              <div className="text-[10px] font-mono text-emerald-300">MONTHLY BUDGET</div>
+              <div className="text-2xl font-black mt-1 text-emerald-300">45% Used</div>
+              <div className="h-2 rounded-full bg-slate-800 mt-2 overflow-hidden">
                 <div className="w-[45%] h-full bg-gradient-to-r from-cyan-400 to-emerald-400" />
               </div>
             </div>
           </div>
 
-          <div className="text-xs font-mono text-cyan-200/80">
-            Zero cloud accounts · Instant PDF, CSV &amp; JSON backup anytime
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-cyan-200/85">
+            <span>Cash · Bank · Credit Card · UPI unified offline</span>
+            <span className="text-amber-300">PDF · CSV · Full JSON Backup Ready</span>
           </div>
         </div>
+
+        {/* Visible Glowing Cyan-to-Gold Optical Lens Ring */}
+        {!fullReveal && (
+          <div
+            aria-hidden="true"
+            style={{
+              left: `${lens.x}%`,
+              top: `${lens.y}%`,
+              width: `${lensRadius * 2}px`,
+              height: `${lensRadius * 2}px`,
+              transform: 'translate(-50%, -50%)'
+            }}
+            className="pointer-events-none absolute rounded-full border-2 border-cyan-300/80 shadow-[0_0_32px_rgba(0,212,255,0.45),inset_0_0_24px_rgba(255,184,0,0.22)] transition-[width,height] duration-200"
+          >
+            <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-[#041D2A]/95 border border-cyan-400/60 text-[9px] font-mono font-bold text-cyan-200 whitespace-nowrap shadow">
+              {lens.active ? 'CLARITY LENS' : 'HOVER / DRAG'}
+            </span>
+          </div>
+        )}
       </div>
     </section>
   );
@@ -4473,462 +4964,1197 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
   const phoneRef = useRef(null);
   const carouselRef = useRef(null);
   const slideRefs = useRef([]);
+  const isProgrammaticScrollRef = useRef(false);
 
   const [currency, setCurrency] = useState('INR');
   const [phoneTheme, setPhoneTheme] = useState('dark');
-  const [phoneTab, setPhoneTab] = useState('home');
+  const [phoneTab, setPhoneTab] = useState('home'); // 'home' | 'txns' | 'add' | 'analytics' | 'accounts' | 'budgets' | 'categories' | 'export'
   const [txns, setTxns] = useState(FINLY_INITIAL_TXNS);
   const [searchQ, setSearchQ] = useState('');
+  const [txnFilter, setTxnFilter] = useState('all');
+  const [analyticsRange, setAnalyticsRange] = useState('MONTH');
+  const [hoveredCat, setHoveredCat] = useState(null);
   const [budgetLimit, setBudgetLimit] = useState(18000);
   const [budgetAlertPct, setBudgetAlertPct] = useState(80);
-  const [addForm, setAddForm] = useState({ type: 'expense', amount: '', category: 'Food & Dining', account: 'UPI', note: '' });
+  const [catTab, setCatTab] = useState('expense');
+  const [customCategories, setCustomCategories] = useState([]);
+  const [newCatName, setNewCatName] = useState('');
+
+  const [addForm, setAddForm] = useState({
+    type: 'expense',
+    amount: '',
+    category: 'Food & Dining',
+    account: 'UPI',
+    toAccount: 'Bank',
+    note: '',
+    tags: ['food']
+  });
+
   const [simToast, setSimToast] = useState('FINLY Local SQLite Vault Ready · Tap any quick-log preset');
   const [spotlightIdx, setSpotlightIdx] = useState(0);
   const [openFaq, setOpenFaq] = useState(0);
 
+  // Live Account Balances & Totals calculated from transactions
+  const accountBalances = useMemo(() => {
+    const map = {};
+    FINLY_ACCOUNT_META.forEach((a) => {
+      map[a.name] = a.base;
+    });
+    txns.forEach((t) => {
+      if (t.id.startsWith('t-')) return; // initial seed already reflected in base
+      if (t.type === 'expense') {
+        map[t.account] = (map[t.account] ?? 0) - t.amount;
+      } else if (t.type === 'income') {
+        map[t.account] = (map[t.account] ?? 0) + t.amount;
+      } else if (t.type === 'transfer') {
+        map[t.account] = (map[t.account] ?? 0) - t.amount;
+        if (t.toAccount) map[t.toAccount] = (map[t.toAccount] ?? 0) + t.amount;
+      }
+    });
+    return map;
+  }, [txns]);
+
   const totals = useMemo(() => {
     const spent = txns.filter((t) => t.type === 'expense').reduce((a, b) => a + b.amount, 0);
     const earned = txns.filter((t) => t.type === 'income').reduce((a, b) => a + b.amount, 0);
-    return { spent, earned, net: earned - spent, netWorth: 23542 + (earned - 72000) - (spent - 8100) };
+    const netWorth = Object.values(accountBalances).reduce((a, b) => a + b, 0);
+    return { spent, earned, net: earned - spent, netWorth };
+  }, [txns, accountBalances]);
+
+  // Live Spending by Category Breakdown for Analytics Donut & Proactive Insights
+  const categoryBreakdown = useMemo(() => {
+    const byCat = {};
+    txns
+      .filter((t) => t.type === 'expense')
+      .forEach((t) => {
+        byCat[t.category] = (byCat[t.category] || 0) + t.amount;
+      });
+    const totalSpent = Math.max(1, Object.values(byCat).reduce((a, b) => a + b, 0));
+    return Object.entries(byCat)
+      .map(([name, amount]) => ({
+        name,
+        amount,
+        pct: Math.round((amount / totalSpent) * 100),
+        color: FINLY_CATEGORY_COLORS[name] || '#38BDF8'
+      }))
+      .sort((a, b) => b.amount - a.amount);
   }, [txns]);
 
-  const quickLog = (type, amount, category, account, note) => {
+  const donutSegments = useMemo(() => {
+    const r = 46;
+    const circ = 2 * Math.PI * r;
+    let offset = 0;
+    return categoryBreakdown.map((c) => {
+      const len = (c.pct / 100) * circ;
+      const seg = { ...c, len, offset: -offset, circ };
+      offset += len;
+      return seg;
+    });
+  }, [categoryBreakdown]);
+
+  const quickLog = (type, amount, category, account, note, tags = [], toAccount = null) => {
     setTxns((prev) => [
-      { id: `t-${Date.now()}`, type, amount, category, account, date: '13 Dec 2026', note, tags: [] },
+      {
+        id: `live-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        type,
+        amount,
+        category,
+        account,
+        toAccount,
+        date: '13 Dec 2026',
+        note,
+        tags
+      },
       ...prev
     ]);
-    setSimToast(`Logged ${type === 'income' ? '+' : '-'}${formatFinlyMoney(amount, currency)} (${category} · ${account})`);
+    setSimToast(
+      type === 'transfer'
+        ? `Transferred ${formatFinlyMoney(amount, currency)} (${account} → ${toAccount})`
+        : `Logged ${type === 'income' ? '+' : '-'}${formatFinlyMoney(amount, currency)} (${category} · ${account})`
+    );
   };
 
   const handleSaveForm = (e) => {
     e.preventDefault();
     const val = parseFloat(addForm.amount);
     if (!val || val <= 0) return;
-    quickLog(addForm.type, val, addForm.category, addForm.account, addForm.note || addForm.category);
-    setAddForm({ ...addForm, amount: '', note: '' });
+    if (addForm.type === 'transfer') {
+      quickLog('transfer', val, 'Account Transfer', addForm.account, addForm.note || `${addForm.account} to ${addForm.toAccount}`, addForm.tags, addForm.toAccount);
+    } else {
+      quickLog(addForm.type, val, addForm.category, addForm.account, addForm.note || addForm.category, addForm.tags);
+    }
+    setAddForm((f) => ({ ...f, amount: '', note: '' }));
     setPhoneTab('txns');
   };
 
-  const scrollSpotlight = (idx) => {
+  const toggleFormTag = (tagId) => {
+    setAddForm((prev) => ({
+      ...prev,
+      tags: prev.tags.includes(tagId) ? prev.tags.filter((t) => t !== tagId) : [...prev.tags, tagId]
+    }));
+  };
+
+  const handleFinlyExport = (kind) => {
+    let content = '';
+    let filename = '';
+    let mime = 'text/plain;charset=utf-8;';
+    if (kind === 'csv') {
+      const rows = [
+        ['Date', 'Type', 'Category', 'Account', 'Amount (INR)', 'Note'],
+        ...txns.map((t) => [t.date, t.type, t.category, t.account, t.amount, `"${t.note}"`])
+      ];
+      content = rows.map((r) => r.join(',')).join('\n');
+      filename = 'finly-dec-2026-ledger.csv';
+      mime = 'text/csv;charset=utf-8;';
+    } else if (kind === 'json') {
+      content = JSON.stringify({ app: 'FINLY', exportedAt: '2026-12-13', budgetLimit, accounts: accountBalances, transactions: txns }, null, 2);
+      filename = 'finly-full-vault-backup.json';
+      mime = 'application/json;charset=utf-8;';
+    } else {
+      content = [
+        'FINLY MONTHLY SUMMARY REPORT — DEC 2026',
+        `Total Spending: ${formatFinlyMoney(totals.spent, currency)}`,
+        `Total Income: ${formatFinlyMoney(totals.earned, currency)}`,
+        `Net Balance: ${formatFinlyMoney(totals.net, currency)}`,
+        `Combined Net Worth: ${formatFinlyMoney(totals.netWorth, currency)}`,
+        '---------------------------------------------',
+        ...txns.map((t) => `${t.date} | ${t.type.toUpperCase()} | ${t.category} | ${formatFinlyMoney(t.amount, currency)} | ${t.note}`)
+      ].join('\n');
+      filename = 'finly-dec-2026-summary.txt';
+    }
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    setSimToast(`Downloaded ${filename} locally (100% offline)`);
+  };
+
+  const scrollSpotlight = useCallback((idx) => {
     const wrapped = ((idx % FINLY_SPOTLIGHT_SCREENS.length) + FINLY_SPOTLIGHT_SCREENS.length) % FINLY_SPOTLIGHT_SCREENS.length;
     setSpotlightIdx(wrapped);
     const track = carouselRef.current;
     const slide = slideRefs.current[wrapped];
     if (track && slide) {
+      isProgrammaticScrollRef.current = true;
       track.scrollTo({ left: Math.max(0, slide.offsetLeft - (track.clientWidth - slide.clientWidth) / 2), behavior: 'smooth' });
+      window.setTimeout(() => {
+        isProgrammaticScrollRef.current = false;
+      }, 440);
     }
+  }, []);
+
+  const handleCarouselScroll = useCallback(() => {
+    if (isProgrammaticScrollRef.current) return;
+    const track = carouselRef.current;
+    if (!track) return;
+    const center = track.scrollLeft + track.clientWidth * 0.5;
+    let closestIdx = 0;
+    let closestDist = Infinity;
+    slideRefs.current.forEach((slide, idx) => {
+      if (!slide) return;
+      const d = Math.abs(slide.offsetLeft + slide.clientWidth * 0.5 - center);
+      if (d < closestDist) {
+        closestDist = d;
+        closestIdx = idx;
+      }
+    });
+    setSpotlightIdx(closestIdx);
+  }, []);
+
+  const openSpotlightInPhone = (sc) => {
+    setPhoneTab(sc.tab);
+    if (sc.theme) setPhoneTheme(sc.theme);
+    phoneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   const pageSurface = isDark
-    ? 'bg-[#061522]/85 border-cyan-500/20 text-slate-100'
-    : 'bg-white/92 border-slate-200 text-slate-900 shadow-lg shadow-slate-900/5';
+    ? 'bg-[#061522]/82 border-cyan-500/20 text-slate-100 backdrop-blur-xl'
+    : 'bg-white/90 border-slate-200 text-slate-900 shadow-lg shadow-slate-900/5 backdrop-blur-xl';
   const pageMuted = isDark ? 'text-slate-300' : 'text-slate-600';
   const pDark = phoneTheme === 'dark';
+  const pCard = pDark ? 'bg-[#062C3D] border border-cyan-500/15' : 'bg-white border border-slate-200/80 shadow-sm';
   const currentSpot = FINLY_SPOTLIGHT_SCREENS[spotlightIdx];
   const budgetPct = Math.min(100, Math.round((totals.spent / Math.max(1, budgetLimit)) * 100));
+  const isMoreSection = ['accounts', 'budgets', 'categories', 'export'].includes(phoneTab);
+  const topCat = categoryBreakdown[0];
+
+  const rangeScale = analyticsRange === 'WEEK' ? 0.35 : analyticsRange === 'QUARTER' ? 2.4 : analyticsRange === 'YEAR' ? 8.5 : 1;
+  const barSeries = [
+    { lbl: 'M', h: 36 },
+    { lbl: 'T', h: 68 },
+    { lbl: 'W', h: 28 },
+    { lbl: 'T', h: 92 },
+    { lbl: 'F', h: 54 },
+    { lbl: 'S', h: 42 },
+    { lbl: 'S', h: 64 }
+  ];
 
   return (
-    <main className="relative z-10 pt-24 sm:pt-28 pb-16 overflow-x-clip">
-      {/* 1. CLEAN FINLY HERO */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-16 sm:pb-20 space-y-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <button
-            onClick={() => onNavigate('home')}
-            className={`inline-flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-xl border transition-colors ${
-              isDark ? 'bg-[#071524]/90 border-white/15 hover:border-cyan-400/50 text-slate-200' : 'bg-white/90 border-slate-200 text-slate-800'
-            }`}
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to Lakebird Studio
-          </button>
-          <span className="font-mono text-[10.5px] sm:text-[11px] font-bold uppercase tracking-widest text-cyan-400">
-            01 · PRODUCT COLLECTION · FINLY
-          </span>
-        </div>
+    <>
+      {/* Continuous Hero-to-Footer Living Dual-Tone Cashflow Ribbons (Teal ₹ + Gold $) */}
+      <FinlyCashflowRibbonsCanvas isDark={isDark} />
 
-        <div className="max-w-3xl space-y-6">
-          <div className="flex items-start sm:items-center gap-4 min-w-0">
-            <FinlyOriginalLogo size={62} className="rounded-2xl shadow-xl shadow-cyan-950/50" />
-            <div className="space-y-1.5 min-w-0">
-              <div className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono font-bold tracking-wider uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 max-w-full">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>LIVE ON GOOGLE PLAY · 100% AD-FREE · OFFLINE-FIRST</span>
-              </div>
-              <div className={`text-xs font-semibold ${pageMuted}`}>
-                FINLY: Daily Expense Manager by Lakebird Software
-              </div>
-            </div>
-          </div>
-
-          <h1 className="text-4xl sm:text-6xl font-black tracking-[-0.03em] leading-[1.05]">
-            See your money{' '}
-            <span className="bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 bg-clip-text text-transparent">
-              more clearly.
-            </span>
-          </h1>
-
-          <p className={`text-sm sm:text-lg leading-relaxed ${pageMuted}`}>
-            Log expenses in three seconds, track Cash, Bank, Credit Card, and UPI balances in one
-            calm view, stay ahead with category budgets, and export PDF, CSV, or full JSON backups —
-            completely offline with zero ads or tracking.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-3.5 pt-1">
-            <GooglePlayBadge href={finlyApp.playStoreUrl} />
+      <main className="relative z-10 pt-24 sm:pt-28 pb-16 overflow-x-clip">
+        {/* 1. CLEAN FINLY HERO */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-16 sm:pb-20 space-y-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <button
-              onClick={() => onNavigate('privacy', 'finly')}
-              className={`inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-bold border transition-colors ${
-                isDark ? 'border-white/15 bg-white/5 hover:bg-white/10 text-white' : 'border-slate-300 bg-white hover:bg-slate-50 text-slate-900'
+              onClick={() => onNavigate('home')}
+              className={`inline-flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-xl border backdrop-blur-md transition-colors ${
+                isDark ? 'bg-[#071524]/85 border-white/15 hover:border-cyan-400/50 text-slate-200' : 'bg-white/90 border-slate-200 text-slate-800'
               }`}
             >
-              <Shield className="w-4 h-4 text-cyan-400" /> FINLY Privacy Policy
+              <ArrowLeft className="w-3.5 h-3.5" /> Back to Lakebird Studio
             </button>
+            <span className="font-mono text-[10.5px] sm:text-[11px] font-bold uppercase tracking-widest text-cyan-400">
+              01 · PRODUCT COLLECTION · FINLY
+            </span>
           </div>
-        </div>
-      </section>
 
-      {/* 2. INTERACTIVE PLAYGROUND (PC: PHONE LEFT, SANDBOX RIGHT / MOBILE: SANDBOX TOP, CENTERED PHONE) */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-          {/* Quick-Log Sandbox */}
-          <div className="order-1 lg:order-2 lg:col-span-7 min-w-0">
-            <div className={`rounded-3xl p-5 sm:p-7 border space-y-5 ${pageSurface}`}>
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-                <span className="text-xs font-extrabold uppercase tracking-wider">
-                  Test FINLY Live — Quick-Log Sandbox
-                </span>
-              </div>
-              <p className={`text-xs sm:text-sm ${pageMuted}`}>
-                Tap any preset below to fire a real transaction straight into the interactive FINLY phone — watch Spending, Net Balance, Net Worth, and Budgets update live.
-              </p>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {[
-                  { lbl: `- ${formatFinlyMoney(320, currency)}`, sub: 'Coffee · UPI', fn: () => quickLog('expense', 320, 'Food & Dining', 'UPI', 'Specialty Coffee'), style: 'border-amber-400/35 bg-amber-500/10 text-amber-300' },
-                  { lbl: `- ${formatFinlyMoney(2450, currency)}`, sub: 'Groceries · Card', fn: () => quickLog('expense', 2450, 'Groceries', 'Credit Card', 'Weekly Groceries'), style: 'border-orange-400/35 bg-orange-500/10 text-orange-300' },
-                  { lbl: `- ${formatFinlyMoney(1200, currency)}`, sub: 'Fuel · Cash', fn: () => quickLog('expense', 1200, 'Transport', 'Cash', 'Highway Fuel'), style: 'border-rose-400/35 bg-rose-500/10 text-rose-300' },
-                  { lbl: `+ ${formatFinlyMoney(25000, currency)}`, sub: 'Freelance · Bank', fn: () => quickLog('income', 25000, 'Freelance', 'Bank', 'Design Milestone'), style: 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300' }
-                ].map((b) => (
-                  <button
-                    key={b.sub}
-                    type="button"
-                    onClick={b.fn}
-                    className={`rounded-2xl p-3.5 border text-left transition-transform active:scale-[0.98] ${b.style}`}
-                  >
-                    <div className="text-sm font-black">{b.lbl}</div>
-                    <div className="text-[11px] opacity-80 mt-0.5">{b.sub}</div>
-                  </button>
-                ))}
-              </div>
-
-              <div className={`rounded-xl px-3.5 py-2.5 text-[11px] font-mono flex items-center gap-2 border min-w-0 ${isDark ? 'bg-[#03101A] border-cyan-500/25 text-cyan-300' : 'bg-slate-100 border-slate-200 text-cyan-800'}`}>
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                <span className="truncate">{simToast}</span>
+          <div className="max-w-3xl space-y-6">
+            <div className="flex items-start sm:items-center gap-4 min-w-0">
+              <FinlyOriginalLogo size={62} className="rounded-2xl shadow-xl shadow-cyan-950/50" />
+              <div className="space-y-1.5 min-w-0">
+                <div className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono font-bold tracking-wider uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 backdrop-blur-md max-w-full">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>LIVE ON GOOGLE PLAY · 100% AD-FREE · OFFLINE-FIRST</span>
+                </div>
+                <div className={`text-xs font-semibold ${pageMuted}`}>
+                  FINLY: Daily Expense Manager by Lakebird Software
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Interactive FINLY Phone */}
-          <div ref={phoneRef} className="order-2 lg:order-1 lg:col-span-5 flex flex-col items-center min-w-0 w-full">
-            <div className="w-full max-w-[336px] sm:max-w-[360px] mx-auto mb-3 flex items-center justify-between gap-2">
-              <div className="inline-flex p-1 rounded-xl bg-[#061826] border border-cyan-500/25 text-[11px] font-bold">
-                {Object.entries(FINLY_CURRENCIES).map(([k, v]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setCurrency(k)}
-                    className={`px-2.5 py-1 rounded-lg transition-colors ${currency === k ? 'bg-cyan-400 text-slate-950 font-black' : 'text-slate-300'}`}
-                  >
-                    {v.symbol}
-                  </button>
-                ))}
-              </div>
+            <h1 className="text-4xl sm:text-6xl font-black tracking-[-0.03em] leading-[1.05]">
+              See your money{' '}
+              <span className="bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 bg-clip-text text-transparent">
+                more clearly.
+              </span>
+            </h1>
+
+            <p className={`text-sm sm:text-lg leading-relaxed ${pageMuted}`}>
+              Log expenses in three seconds, track Cash, Bank, Credit Card, and UPI balances in one
+              calm view, stay ahead with category budgets, and export PDF, CSV, or full JSON backups —
+              completely offline with zero ads or tracking.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3.5 pt-1">
+              <GooglePlayBadge href={finlyApp.playStoreUrl} />
               <button
-                type="button"
-                onClick={() => setPhoneTheme(pDark ? 'light' : 'dark')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#061826] border border-cyan-500/25 text-[11px] font-bold text-amber-300"
+                onClick={() => onNavigate('privacy', 'finly')}
+                className={`inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-bold border backdrop-blur-md transition-colors ${
+                  isDark ? 'border-white/15 bg-[#061522]/75 hover:bg-white/10 text-white' : 'border-slate-300 bg-white/90 hover:bg-slate-50 text-slate-900'
+                }`}
               >
-                {pDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-                Phone: {pDark ? 'Dark' : 'Light'}
+                <Shield className="w-4 h-4 text-cyan-400" /> FINLY Privacy Policy
               </button>
             </div>
+          </div>
+        </section>
 
-            <div className="relative w-full max-w-[336px] sm:max-w-[360px] mx-auto">
-              <div className="relative rounded-[2.6rem] p-2.5 border-[6px] border-slate-800 bg-[#031620] shadow-2xl overflow-hidden">
-                <div className={`px-4 pt-1 pb-2 flex items-center justify-between text-[10px] font-bold rounded-t-[2rem] ${pDark ? 'bg-[#042434] text-white' : 'bg-[#05354B] text-white'}`}>
-                  <span>8:20</span>
-                  <div className="w-16 h-3.5 rounded-full bg-black/75" />
-                  <span>5G · 87%</span>
+        {/* 2. INTERACTIVE PLAYGROUND (PC: PHONE LEFT, SANDBOX RIGHT / MOBILE: SANDBOX TOP, CENTERED PHONE) */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            {/* Quick-Log Sandbox */}
+            <div className="order-1 lg:order-2 lg:col-span-7 min-w-0">
+              <div className={`rounded-3xl p-5 sm:p-7 border space-y-5 ${pageSurface}`}>
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span className="text-xs font-extrabold uppercase tracking-wider">
+                      Test FINLY Live — Quick-Log Sandbox
+                    </span>
+                  </div>
+                  <span className="text-[10.5px] font-mono text-cyan-400 font-bold">
+                    {txns.length} LOCAL ENTRIES
+                  </span>
                 </div>
 
-                <div className={`finly-no-scrollbar h-[535px] overflow-y-auto px-3.5 pt-3 pb-20 rounded-b-[2rem] ${pDark ? 'bg-[#031924] text-white' : 'bg-[#EDF5F9] text-slate-900'}`}>
-                  {phoneTab === 'home' && (
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <div className="text-[10px] opacity-70">Good evening,</div>
-                          <div className="text-base font-extrabold">FINLY Vault</div>
-                        </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-400 text-[10px] font-bold">Dec 2026</span>
-                      </div>
+                <p className={`text-xs sm:text-sm ${pageMuted}`}>
+                  Tap any preset below to fire a real transaction straight into the interactive FINLY phone — watch Spending, Net Balance, Net Worth, Category Donut, and Account Wallets update in real time.
+                </p>
 
-                      <div className={`rounded-2xl p-3.5 space-y-2.5 ${pDark ? 'bg-[#062C3D]' : 'bg-white shadow-sm'}`}>
-                        <div className="flex justify-between text-[10px] font-bold">
-                          <span className="text-amber-500">SPENDING</span>
-                          <span className="text-cyan-400">INCOME</span>
-                        </div>
-                        <div className="flex justify-between text-base font-black">
-                          <span>{formatFinlyMoney(totals.spent, currency)}</span>
-                          <span>{formatFinlyMoney(totals.earned, currency)}</span>
-                        </div>
-                        <div className={`rounded-xl px-3 py-2 flex justify-between text-xs ${pDark ? 'bg-[#031F2C]' : 'bg-slate-100'}`}>
-                          <span>Net Balance</span>
-                          <span className="text-amber-400 font-extrabold">{formatFinlyMoney(totals.net, currency)}</span>
-                        </div>
-                      </div>
-
-                      <div className={`rounded-2xl p-3.5 flex items-center justify-between ${pDark ? 'bg-[#062C3D]' : 'bg-white shadow-sm'}`}>
-                        <div>
-                          <div className="text-[10px] opacity-70">NET WORTH</div>
-                          <div className="text-lg font-black text-cyan-400">{formatFinlyMoney(totals.netWorth, currency)}</div>
-                        </div>
-                        <Landmark className="w-6 h-6 text-cyan-400" />
-                      </div>
-
-                      <div className={`rounded-2xl p-3.5 space-y-2 ${pDark ? 'bg-[#062C3D]' : 'bg-white shadow-sm'}`}>
-                        <div className="flex justify-between text-xs font-bold">
-                          <span>Monthly Budget ({budgetPct}%)</span>
-                          <span className="text-cyan-400">{formatFinlyMoney(budgetLimit, currency)}</span>
-                        </div>
-                        <div className="h-2 rounded-full bg-slate-700/30 overflow-hidden">
-                          <div
-                            style={{ width: `${budgetPct}%` }}
-                            className={`h-full rounded-full ${budgetPct >= 100 ? 'bg-rose-500' : budgetPct >= budgetAlertPct ? 'bg-amber-400' : 'bg-cyan-400'}`}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {phoneTab === 'txns' && (
-                    <div className="space-y-3">
-                      <div className="text-base font-extrabold">Transactions</div>
-                      <input
-                        type="text"
-                        value={searchQ}
-                        onChange={(e) => setSearchQ(e.target.value)}
-                        placeholder="Search by name, note, or amount..."
-                        className={`w-full rounded-xl px-3 py-2 text-xs outline-none border ${pDark ? 'bg-[#062C3D] border-cyan-500/25 text-white' : 'bg-white border-slate-200 text-slate-900'}`}
-                      />
-                      <div className="space-y-2">
-                        {txns
-                          .filter((t) => !searchQ || t.category.toLowerCase().includes(searchQ.toLowerCase()) || t.note.toLowerCase().includes(searchQ.toLowerCase()))
-                          .map((t) => (
-                            <div key={t.id} className={`rounded-xl p-3 flex items-center justify-between gap-2 ${pDark ? 'bg-[#062C3D]' : 'bg-white shadow-sm'}`}>
-                              <div className="min-w-0">
-                                <div className="text-xs font-bold truncate">{t.category}</div>
-                                <div className="text-[10px] opacity-65 truncate">{t.date} · {t.account} · {t.note}</div>
-                              </div>
-                              <div className={`text-xs font-black shrink-0 ${t.type === 'income' ? 'text-cyan-400' : 'text-amber-400'}`}>
-                                {t.type === 'income' ? '+' : '-'}{formatFinlyMoney(t.amount, currency)}
-                              </div>
-                            </div>
-                          ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {phoneTab === 'add' && (
-                    <form onSubmit={handleSaveForm} className="space-y-3">
-                      <div className="text-base font-extrabold">Add Transaction</div>
-                      <div className="grid grid-cols-2 gap-2 text-xs font-bold">
-                        {['expense', 'income'].map((tp) => (
-                          <button
-                            key={tp}
-                            type="button"
-                            onClick={() => setAddForm({ ...addForm, type: tp })}
-                            className={`py-2 rounded-xl capitalize ${addForm.type === tp ? 'bg-amber-500 text-slate-950' : pDark ? 'bg-[#062C3D]' : 'bg-white'}`}
-                          >
-                            {tp}
-                          </button>
-                        ))}
-                      </div>
-                      <input
-                        type="number"
-                        value={addForm.amount}
-                        onChange={(e) => setAddForm({ ...addForm, amount: e.target.value })}
-                        placeholder="Enter amount (INR)..."
-                        className={`w-full rounded-xl px-3 py-2.5 text-sm font-bold outline-none border ${pDark ? 'bg-[#062C3D] border-cyan-500/25 text-white' : 'bg-white border-slate-200'}`}
-                      />
-                      <input
-                        type="text"
-                        value={addForm.note}
-                        onChange={(e) => setAddForm({ ...addForm, note: e.target.value })}
-                        placeholder="Write a note..."
-                        className={`w-full rounded-xl px-3 py-2 text-xs outline-none border ${pDark ? 'bg-[#062C3D] border-cyan-500/25 text-white' : 'bg-white border-slate-200'}`}
-                      />
-                      <button type="submit" className="w-full py-2.5 rounded-xl bg-cyan-400 text-slate-950 font-black text-xs">
-                        Save Transaction
-                      </button>
-                    </form>
-                  )}
-
-                  {(phoneTab === 'analytics' || phoneTab === 'accounts' || phoneTab === 'budgets' || phoneTab === 'categories' || phoneTab === 'export') && (
-                    <div className="space-y-3">
-                      <div className="text-base font-extrabold capitalize">{phoneTab}</div>
-                      <div className={`rounded-2xl p-3.5 space-y-2 ${pDark ? 'bg-[#062C3D]' : 'bg-white shadow-sm'}`}>
-                        <div className="text-xs font-bold">Monthly Limit Slider: {formatFinlyMoney(budgetLimit, currency)}</div>
-                        <input
-                          type="range"
-                          min="5000"
-                          max="60000"
-                          step="1000"
-                          value={budgetLimit}
-                          onChange={(e) => setBudgetLimit(Number(e.target.value))}
-                          className="w-full accent-cyan-400"
-                        />
-                        <div className="text-[10px] opacity-70">Alert threshold: {budgetAlertPct}%</div>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        {[
-                          ['Cash', 'bg-emerald-600'],
-                          ['Bank', 'bg-sky-600'],
-                          ['Credit Card', 'bg-orange-500'],
-                          ['UPI', 'bg-violet-600']
-                        ].map(([acc, bg]) => (
-                          <div key={acc} className={`rounded-xl ${bg} p-2.5 text-white text-xs font-bold`}>
-                            {acc}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    { lbl: `- ${formatFinlyMoney(320, currency)}`, sub: 'Coffee · UPI', fn: () => quickLog('expense', 320, 'Food & Dining', 'UPI', 'Specialty Coffee', ['food']), style: 'border-amber-400/35 bg-amber-500/10 text-amber-300 hover:bg-amber-500/15' },
+                    { lbl: `- ${formatFinlyMoney(2450, currency)}`, sub: 'Groceries · Credit Card', fn: () => quickLog('expense', 2450, 'Groceries', 'Credit Card', 'Weekly Groceries', ['family']), style: 'border-orange-400/35 bg-orange-500/10 text-orange-300 hover:bg-orange-500/15' },
+                    { lbl: `- ${formatFinlyMoney(1200, currency)}`, sub: 'Fuel · Cash', fn: () => quickLog('expense', 1200, 'Transport', 'Cash', 'Highway Fuel', ['vacation']), style: 'border-rose-400/35 bg-rose-500/10 text-rose-300 hover:bg-rose-500/15' },
+                    { lbl: `+ ${formatFinlyMoney(25000, currency)}`, sub: 'Freelance · Bank', fn: () => quickLog('income', 25000, 'Freelance', 'Bank', 'Design Milestone', ['business']), style: 'border-emerald-400/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/15' }
+                  ].map((b) => (
+                    <button
+                      key={b.sub}
+                      type="button"
+                      onClick={b.fn}
+                      className={`rounded-2xl p-3.5 border text-left transition-all active:scale-[0.98] ${b.style}`}
+                    >
+                      <div className="text-sm font-black">{b.lbl}</div>
+                      <div className="text-[11px] opacity-80 mt-0.5">{b.sub}</div>
+                    </button>
+                  ))}
                 </div>
 
-                {/* Bottom Phone Navigation */}
-                <div className="absolute bottom-3 left-3 right-3 rounded-2xl bg-[#071F2C]/95 border border-cyan-400/20 px-2 py-2 grid grid-cols-4 text-[10px] font-bold text-slate-300">
+                {/* Quick Jump Shortcuts to Every Restored Screen */}
+                <div className="flex flex-wrap gap-1.5 pt-1">
                   {[
                     ['home', 'Home'],
                     ['txns', 'Txns'],
-                    ['add', '+ Add'],
-                    ['analytics', 'More']
+                    ['add', '+ Quick Add'],
+                    ['analytics', 'Analytics'],
+                    ['accounts', 'Accounts'],
+                    ['budgets', 'Budgets'],
+                    ['categories', 'Categories'],
+                    ['export', 'Export']
                   ].map(([id, lbl]) => (
                     <button
                       key={id}
                       type="button"
                       onClick={() => setPhoneTab(id)}
-                      className={`py-1.5 rounded-xl transition-colors ${phoneTab === id ? 'bg-cyan-400 text-slate-950 font-black' : ''}`}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                        phoneTab === id
+                          ? 'bg-cyan-400 text-slate-950 border-cyan-400'
+                          : isDark
+                          ? 'bg-white/5 border-white/10 text-slate-300 hover:border-cyan-400/50'
+                          : 'bg-slate-100 border-slate-200 text-slate-700'
+                      }`}
                     >
                       {lbl}
+                    </button>
+                  ))}
+                </div>
+
+                <div className={`rounded-xl px-3.5 py-2.5 text-[11px] font-mono flex items-center gap-2 border min-w-0 ${isDark ? 'bg-[#03101A] border-cyan-500/25 text-cyan-300' : 'bg-slate-100 border-slate-200 text-cyan-800'}`}>
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                  <span className="truncate">{simToast}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* FULL RESTORED INTERACTIVE FINLY PHONE */}
+            <div ref={phoneRef} className="order-2 lg:order-1 lg:col-span-5 flex flex-col items-center min-w-0 w-full">
+              <div className="w-full max-w-[336px] sm:max-w-[360px] mx-auto mb-3 flex items-center justify-between gap-2">
+                <div className="inline-flex p-1 rounded-xl bg-[#061826] border border-cyan-500/25 text-[11px] font-bold">
+                  {Object.entries(FINLY_CURRENCIES).map(([k, v]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setCurrency(k)}
+                      className={`px-2.5 py-1 rounded-lg transition-colors ${currency === k ? 'bg-cyan-400 text-slate-950 font-black' : 'text-slate-300'}`}
+                    >
+                      {v.symbol}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPhoneTheme(pDark ? 'light' : 'dark')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#061826] border border-cyan-500/25 text-[11px] font-bold text-amber-300"
+                >
+                  {pDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                  Phone: {pDark ? 'Dark' : 'Light'}
+                </button>
+              </div>
+
+              <div className="relative w-full max-w-[336px] sm:max-w-[360px] mx-auto">
+                <div className="pointer-events-none absolute -inset-3 rounded-[3rem] bg-gradient-to-tr from-cyan-500/25 via-sky-500/10 to-amber-500/20 blur-2xl" />
+                <div className="relative rounded-[2.6rem] p-2.5 border-[6px] border-slate-800 bg-[#031620] shadow-2xl overflow-hidden">
+                  <div className={`px-4 pt-1 pb-2 flex items-center justify-between text-[10px] font-bold rounded-t-[2rem] ${pDark ? 'bg-[#042434] text-white' : 'bg-[#05354B] text-white'}`}>
+                    <span>8:20</span>
+                    <div className="w-16 h-3.5 rounded-full bg-black/75" />
+                    <span>5G · 87%</span>
+                  </div>
+
+                  {/* Scrollable Phone Viewport */}
+                  <div className={`finly-no-scrollbar h-[545px] overflow-y-auto px-3.5 pt-3 pb-24 rounded-b-[2rem] ${pDark ? 'bg-[#031924] text-white' : 'bg-[#EDF5F9] text-slate-900'}`}>
+                    {/* Sub-Nav Bar when inside More Tools (Accounts / Budgets / Categories / Export) */}
+                    {isMoreSection && (
+                      <div className="grid grid-cols-4 gap-1 mb-3 p-1 rounded-xl bg-[#042434]/80 text-[9.5px] font-bold text-slate-300">
+                        {[
+                          ['accounts', 'Accounts'],
+                          ['budgets', 'Budgets'],
+                          ['categories', 'Categories'],
+                          ['export', 'Export']
+                        ].map(([id, lbl]) => (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => setPhoneTab(id)}
+                            className={`py-1.5 rounded-lg transition-colors ${phoneTab === id ? 'bg-cyan-400 text-slate-950 font-black' : ''}`}
+                          >
+                            {lbl}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* TAB 1: HOME DASHBOARD */}
+                    {phoneTab === 'home' && (
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <div className="text-[10px] opacity-70">Good evening,</div>
+                            <div className="text-base font-extrabold">FINLY Vault</div>
+                          </div>
+                          <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-400 text-[10px] font-bold">Dec 2026</span>
+                        </div>
+
+                        <div className={`rounded-2xl p-3.5 space-y-2.5 ${pCard}`}>
+                          <div className="flex justify-between text-[10px] font-bold">
+                            <span className="text-amber-500">SPENDING</span>
+                            <span className="text-cyan-400">INCOME</span>
+                          </div>
+                          <div className="flex justify-between text-base font-black">
+                            <span>{formatFinlyMoney(totals.spent, currency)}</span>
+                            <span>{formatFinlyMoney(totals.earned, currency)}</span>
+                          </div>
+                          <div className={`rounded-xl px-3 py-2 flex justify-between text-xs ${pDark ? 'bg-[#031F2C]' : 'bg-slate-100'}`}>
+                            <span>Net Balance</span>
+                            <span className="text-amber-400 font-extrabold">{formatFinlyMoney(totals.net, currency)}</span>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setPhoneTab('accounts')}
+                          className={`w-full text-left rounded-2xl p-3.5 flex items-center justify-between ${pCard}`}
+                        >
+                          <div>
+                            <div className="text-[10px] opacity-70">NET WORTH (4 ACCOUNTS)</div>
+                            <div className="text-lg font-black text-cyan-400">{formatFinlyMoney(totals.netWorth, currency)}</div>
+                          </div>
+                          <Landmark className="w-6 h-6 text-cyan-400" />
+                        </button>
+
+                        {/* Proactive Spending Insights Card */}
+                        <div className={`rounded-2xl p-3 space-y-1.5 ${pDark ? 'bg-amber-500/10 border border-amber-400/25' : 'bg-amber-50 border border-amber-200'}`}>
+                          <div className="flex items-center gap-1.5 text-[10.5px] font-extrabold text-amber-400">
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            <span>PROACTIVE SPENDING INSIGHT</span>
+                          </div>
+                          <div className="text-[11px] leading-snug opacity-90">
+                            {topCat
+                              ? `${topCat.name} leads at ${topCat.pct}% (${formatFinlyMoney(topCat.amount, currency)}). Monthly budget is at ${budgetPct}%.`
+                              : 'All categories are well within your monthly budget.'}
+                          </div>
+                        </div>
+
+                        {/* Recent Transactions Preview */}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between text-xs font-bold">
+                            <span>Recent Transactions</span>
+                            <button type="button" onClick={() => setPhoneTab('txns')} className="text-[10.5px] text-cyan-400">
+                              See all →
+                            </button>
+                          </div>
+                          {txns.slice(0, 3).map((t) => (
+                            <div key={t.id} className={`rounded-xl p-2.5 flex items-center justify-between gap-2 ${pCard}`}>
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="w-7 h-7 rounded-lg bg-cyan-500/15 flex items-center justify-center text-sm shrink-0">
+                                  {getFinlyCategoryIcon(t.category)}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="text-xs font-bold truncate">{t.category}</div>
+                                  <div className="text-[9.5px] opacity-65 truncate">{t.account} · {t.note}</div>
+                                </div>
+                              </div>
+                              <span className={`text-xs font-black shrink-0 ${t.type === 'income' ? 'text-cyan-400' : t.type === 'transfer' ? 'text-violet-400' : 'text-amber-400'}`}>
+                                {t.type === 'income' ? '+' : t.type === 'transfer' ? '⇄ ' : '-'}{formatFinlyMoney(t.amount, currency)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TAB 2: TRANSACTIONS LEDGER */}
+                    {phoneTab === 'txns' && (
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div className="text-base font-extrabold">Transactions</div>
+                          <span className="text-[10px] font-bold text-cyan-400">Dec 2026</span>
+                        </div>
+
+                        {/* Monthly Spent / Earned / Balance Strip */}
+                        <div className="grid grid-cols-3 gap-1.5 text-center">
+                          <div className={`rounded-xl py-2 px-1 ${pCard}`}>
+                            <div className="text-[9px] font-bold text-amber-400">SPENT</div>
+                            <div className="text-[11px] font-black truncate">{formatFinlyMoney(totals.spent, currency)}</div>
+                          </div>
+                          <div className={`rounded-xl py-2 px-1 ${pCard}`}>
+                            <div className="text-[9px] font-bold text-cyan-400">EARNED</div>
+                            <div className="text-[11px] font-black truncate">{formatFinlyMoney(totals.earned, currency)}</div>
+                          </div>
+                          <div className={`rounded-xl py-2 px-1 ${pCard}`}>
+                            <div className="text-[9px] font-bold text-emerald-400">BALANCE</div>
+                            <div className="text-[11px] font-black truncate">{formatFinlyMoney(totals.net, currency)}</div>
+                          </div>
+                        </div>
+
+                        <div className={`flex items-center gap-2 rounded-xl px-3 py-2 ${pCard}`}>
+                          <Search className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                          <input
+                            type="text"
+                            value={searchQ}
+                            onChange={(e) => setSearchQ(e.target.value)}
+                            placeholder="Search name, note, or amount..."
+                            className="bg-transparent text-xs outline-none w-full"
+                          />
+                        </div>
+
+                        <div className="flex gap-1.5 text-[10px] font-bold">
+                          {['all', 'expense', 'income', 'transfer'].map((f) => (
+                            <button
+                              key={f}
+                              type="button"
+                              onClick={() => setTxnFilter(f)}
+                              className={`px-2.5 py-1 rounded-full capitalize ${txnFilter === f ? 'bg-cyan-400 text-slate-950' : pCard}`}
+                            >
+                              {f}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="space-y-2">
+                          {txns
+                            .filter((t) => (txnFilter === 'all' || t.type === txnFilter))
+                            .filter((t) => !searchQ || t.category.toLowerCase().includes(searchQ.toLowerCase()) || t.note.toLowerCase().includes(searchQ.toLowerCase()) || String(t.amount).includes(searchQ))
+                            .map((t) => (
+                              <div key={t.id} className={`rounded-xl p-2.5 flex items-center justify-between gap-2 ${pCard}`}>
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="w-8 h-8 rounded-xl bg-cyan-500/15 flex items-center justify-center text-sm shrink-0">
+                                    {t.type === 'transfer' ? '⇄' : getFinlyCategoryIcon(t.category)}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-bold truncate">{t.category}</div>
+                                    <div className="text-[9.5px] opacity-65 truncate">
+                                      {t.date} · {t.account}{t.toAccount ? ` → ${t.toAccount}` : ''} · {t.note}
+                                    </div>
+                                    {t.tags && t.tags.length > 0 && (
+                                      <div className="flex flex-wrap gap-1 mt-1">
+                                        {t.tags.map((tg) => (
+                                          <span key={tg} className="text-[8.5px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-semibold">
+                                            #{tg}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                                <div className={`text-xs font-black shrink-0 ${t.type === 'income' ? 'text-cyan-400' : t.type === 'transfer' ? 'text-violet-400' : 'text-amber-400'}`}>
+                                  {t.type === 'income' ? '+' : t.type === 'transfer' ? '⇄ ' : '-'}{formatFinlyMoney(t.amount, currency)}
+                                </div>
+                              </div>
+                            ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TAB 3: 3-SECOND QUICK ADD (+ FAB) */}
+                    {phoneTab === 'add' && (
+                      <form onSubmit={handleSaveForm} className="space-y-3">
+                        <div className="text-base font-extrabold">3-Second Quick Add</div>
+
+                        {/* Expense / Income / Transfer 3-Way Switcher */}
+                        <div className={`grid grid-cols-3 gap-1 p-1 rounded-xl text-[11px] font-bold ${pCard}`}>
+                          {['expense', 'income', 'transfer'].map((tp) => (
+                            <button
+                              key={tp}
+                              type="button"
+                              onClick={() =>
+                                setAddForm((f) => ({
+                                  ...f,
+                                  type: tp,
+                                  category: tp === 'income' ? 'Salary' : tp === 'transfer' ? 'Account Transfer' : 'Food & Dining'
+                                }))
+                              }
+                              className={`py-1.5 rounded-lg capitalize transition-colors ${
+                                addForm.type === tp
+                                  ? tp === 'income'
+                                    ? 'bg-cyan-400 text-slate-950 font-black'
+                                    : tp === 'transfer'
+                                    ? 'bg-violet-400 text-slate-950 font-black'
+                                    : 'bg-amber-400 text-slate-950 font-black'
+                                  : 'opacity-70'
+                              }`}
+                            >
+                              {tp}
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Amount Field */}
+                        <div className={`rounded-xl px-3 py-2 flex items-center gap-2 ${pCard}`}>
+                          <span className="text-base font-black text-cyan-400">{FINLY_CURRENCIES[currency].symbol}</span>
+                          <input
+                            type="number"
+                            value={addForm.amount}
+                            onChange={(e) => setAddForm({ ...addForm, amount: e.target.value })}
+                            placeholder="0.00 (INR base)"
+                            className="bg-transparent text-base font-black outline-none w-full"
+                          />
+                        </div>
+
+                        {/* Account Picker */}
+                        <div className="space-y-1.5">
+                          <div className="text-[10px] font-bold uppercase tracking-wider opacity-70">
+                            {addForm.type === 'transfer' ? 'From Account' : 'Account'}
+                          </div>
+                          <div className="grid grid-cols-4 gap-1.5 text-[9.5px] font-bold">
+                            {FINLY_ACCOUNT_META.map((acc) => (
+                              <button
+                                key={acc.name}
+                                type="button"
+                                onClick={() => setAddForm({ ...addForm, account: acc.name })}
+                                className={`py-1.5 rounded-lg border transition-colors ${
+                                  addForm.account === acc.name
+                                    ? 'bg-cyan-400 text-slate-950 border-cyan-400 font-black'
+                                    : `${pCard} opacity-80`
+                                }`}
+                              >
+                                {acc.name.split(' ')[0]}
+                              </button>
+                            ))}
+                          </div>
+                          {addForm.type === 'transfer' && (
+                            <>
+                              <div className="text-[10px] font-bold uppercase tracking-wider opacity-70 pt-1">To Account</div>
+                              <div className="grid grid-cols-4 gap-1.5 text-[9.5px] font-bold">
+                                {FINLY_ACCOUNT_META.map((acc) => (
+                                  <button
+                                    key={acc.name}
+                                    type="button"
+                                    onClick={() => setAddForm({ ...addForm, toAccount: acc.name })}
+                                    className={`py-1.5 rounded-lg border transition-colors ${
+                                      addForm.toAccount === acc.name
+                                        ? 'bg-violet-400 text-slate-950 border-violet-400 font-black'
+                                        : `${pCard} opacity-80`
+                                    }`}
+                                  >
+                                    {acc.name.split(' ')[0]}
+                                  </button>
+                                ))}
+                              </div>
+                            </>
+                          )}
+                        </div>
+
+                        {/* Category Tiles Grid */}
+                        {addForm.type !== 'transfer' && (
+                          <div className="space-y-1.5">
+                            <div className="text-[10px] font-bold uppercase tracking-wider opacity-70">Category</div>
+                            <div className="grid grid-cols-4 gap-1.5 text-center">
+                              {(addForm.type === 'income' ? FINLY_INCOME_TILES : [...FINLY_CATEGORY_TILES.slice(0, 8), ...customCategories]).map((cat) => (
+                                <button
+                                  key={cat.name}
+                                  type="button"
+                                  onClick={() => setAddForm({ ...addForm, category: cat.name })}
+                                  className={`rounded-xl py-1.5 px-1 border transition-colors ${
+                                    addForm.category === cat.name
+                                      ? 'bg-cyan-400/20 border-cyan-400 text-cyan-300'
+                                      : `${pCard} opacity-85`
+                                  }`}
+                                >
+                                  <div className="text-sm">{cat.icon}</div>
+                                  <div className="text-[8.5px] font-bold truncate mt-0.5">{cat.name.split(' ')[0]}</div>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Emoji Tag Chips */}
+                        <div className="space-y-1.5">
+                          <div className="text-[10px] font-bold uppercase tracking-wider opacity-70">Tags</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {FINLY_TAG_CHIPS.map((tg) => {
+                              const active = addForm.tags.includes(tg.id);
+                              return (
+                                <button
+                                  key={tg.id}
+                                  type="button"
+                                  onClick={() => toggleFormTag(tg.id)}
+                                  className={`px-2 py-1 rounded-full text-[9.5px] font-bold border ${
+                                    active ? 'bg-amber-400/20 border-amber-400 text-amber-300' : `${pCard} opacity-75`
+                                  }`}
+                                >
+                                  {tg.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <input
+                          type="text"
+                          value={addForm.note}
+                          onChange={(e) => setAddForm({ ...addForm, note: e.target.value })}
+                          placeholder="Add optional note..."
+                          className={`w-full rounded-xl px-3 py-2 text-xs outline-none ${pCard}`}
+                        />
+
+                        <button
+                          type="submit"
+                          className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-amber-300 text-slate-950 font-black text-xs shadow-lg"
+                        >
+                          Save {addForm.type === 'transfer' ? 'Transfer' : 'Transaction'}
+                        </button>
+                      </form>
+                    )}
+
+                    {/* TAB 4: VISUAL ANALYTICS (DAILY BARS + INTERACTIVE DONUT) */}
+                    {phoneTab === 'analytics' && (
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-base font-extrabold">Analytics</span>
+                          <span className="text-[10px] font-bold text-amber-400">LIVE DATA</span>
+                        </div>
+
+                        <div className={`grid grid-cols-4 p-1 rounded-full text-[9.5px] font-bold ${pCard}`}>
+                          {['WEEK', 'MONTH', 'QUARTER', 'YEAR'].map((r) => (
+                            <button
+                              key={r}
+                              type="button"
+                              onClick={() => setAnalyticsRange(r)}
+                              className={`py-1 rounded-full ${analyticsRange === r ? 'bg-cyan-400 text-slate-950 font-black' : 'opacity-70'}`}
+                            >
+                              {r}
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Daily Cash Flow Bar Chart */}
+                        <div className={`rounded-2xl p-3.5 space-y-2.5 ${pCard}`}>
+                          <div className="flex items-center justify-between text-[10.5px] font-bold">
+                            <span>Cash Flow Bars</span>
+                            <span className="text-cyan-400">{formatFinlyMoney(totals.spent * rangeScale, currency)}</span>
+                          </div>
+                          <div className="flex items-end justify-between gap-1.5 h-24 pt-2">
+                            {barSeries.map((b, i) => (
+                              <div key={i} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+                                <div
+                                  style={{ height: `${b.h}%` }}
+                                  className={`w-full rounded-t-md transition-all duration-300 ${
+                                    i === 3 ? 'bg-gradient-to-t from-cyan-500 to-cyan-300' : 'bg-gradient-to-t from-amber-500 to-amber-300'
+                                  }`}
+                                />
+                                <span className="text-[8.5px] opacity-60 font-bold">{b.lbl}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Interactive Spending by Category Donut */}
+                        <div className={`rounded-2xl p-3.5 space-y-3 ${pCard}`}>
+                          <div className="text-[10.5px] font-bold">Spending by Category</div>
+                          <div className="relative w-32 h-32 mx-auto flex items-center justify-center">
+                            <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
+                              <circle cx="60" cy="60" r="46" fill="none" stroke={pDark ? '#0A3B52' : '#E2E8F0'} strokeWidth="11" />
+                              {donutSegments.map((seg) => (
+                                <circle
+                                  key={seg.name}
+                                  cx="60"
+                                  cy="60"
+                                  r="46"
+                                  fill="none"
+                                  stroke={seg.color}
+                                  strokeWidth={hoveredCat?.name === seg.name ? '14' : '11'}
+                                  strokeDasharray={`${seg.len} ${seg.circ}`}
+                                  strokeDashoffset={seg.offset}
+                                  onMouseEnter={() => setHoveredCat(seg)}
+                                  onMouseLeave={() => setHoveredCat(null)}
+                                  onClick={() => setHoveredCat(seg)}
+                                  className="cursor-pointer transition-all"
+                                />
+                              ))}
+                            </svg>
+                            <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-2">
+                              <span className="text-[8.5px] font-bold opacity-70 truncate max-w-[78px]">
+                                {hoveredCat ? hoveredCat.name : 'TOTAL'}
+                              </span>
+                              <span className="text-xs font-black">
+                                {formatFinlyMoney(hoveredCat ? hoveredCat.amount : totals.spent, currency)}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="space-y-1">
+                            {categoryBreakdown.slice(0, 5).map((cat) => (
+                              <button
+                                key={cat.name}
+                                type="button"
+                                onMouseEnter={() => setHoveredCat(cat)}
+                                onMouseLeave={() => setHoveredCat(null)}
+                                onClick={() => setHoveredCat(cat)}
+                                className="w-full flex items-center justify-between text-[10px] py-0.5"
+                              >
+                                <span className="flex items-center gap-1.5 font-semibold truncate">
+                                  <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: cat.color }} />
+                                  {cat.name}
+                                </span>
+                                <span className="font-bold shrink-0">
+                                  {cat.pct}% · {formatFinlyMoney(cat.amount, currency)}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TAB 5A: ACCOUNTS */}
+                    {phoneTab === 'accounts' && (
+                      <div className="space-y-3">
+                        <div className={`rounded-2xl p-3.5 ${pCard}`}>
+                          <div className="text-[10px] opacity-70">COMBINED NET WORTH</div>
+                          <div className="text-xl font-black text-cyan-400">{formatFinlyMoney(totals.netWorth, currency)}</div>
+                        </div>
+                        <div className="space-y-2">
+                          {FINLY_ACCOUNT_META.map((acc) => (
+                            <div
+                              key={acc.name}
+                              className={`rounded-2xl p-3.5 bg-gradient-to-r ${acc.bg} text-white flex items-center justify-between shadow`}
+                            >
+                              <div className="flex items-center gap-2.5">
+                                <span className="text-lg">{acc.icon}</span>
+                                <div>
+                                  <div className="text-xs font-extrabold">{acc.name}</div>
+                                  <div className="text-[9.5px] text-white/80">Local Offline Wallet</div>
+                                </div>
+                              </div>
+                              <div className="text-sm font-black">{formatFinlyMoney(accountBalances[acc.name] || 0, currency)}</div>
+                            </div>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAddForm((f) => ({ ...f, type: 'transfer' }));
+                            setPhoneTab('add');
+                          }}
+                          className="w-full py-2.5 rounded-xl bg-cyan-400/20 border border-cyan-400/40 text-cyan-300 font-extrabold text-xs flex items-center justify-center gap-1.5"
+                        >
+                          <ArrowLeftRight className="w-3.5 h-3.5" /> Transfer Between Accounts
+                        </button>
+                      </div>
+                    )}
+
+                    {/* TAB 5B: BUDGET MANAGER */}
+                    {phoneTab === 'budgets' && (
+                      <div className="space-y-3">
+                        <div className={`rounded-2xl p-3.5 space-y-2.5 ${pCard}`}>
+                          <div className="flex justify-between text-xs font-bold">
+                            <span>Monthly Cap ({budgetPct}%)</span>
+                            <span className="text-cyan-400">{formatFinlyMoney(budgetLimit, currency)}</span>
+                          </div>
+                          <div className="h-2 rounded-full bg-slate-700/35 overflow-hidden">
+                            <div
+                              style={{ width: `${budgetPct}%` }}
+                              className={`h-full rounded-full transition-all ${
+                                budgetPct >= 100 ? 'bg-rose-500' : budgetPct >= budgetAlertPct ? 'bg-amber-400' : 'bg-cyan-400'
+                              }`}
+                            />
+                          </div>
+                          <input
+                            type="range"
+                            min="5000"
+                            max="60000"
+                            step="1000"
+                            value={budgetLimit}
+                            onChange={(e) => setBudgetLimit(Number(e.target.value))}
+                            className="w-full accent-cyan-400"
+                          />
+                          <div className="flex justify-between text-[10px] opacity-80">
+                            <span>Warning alert at {budgetAlertPct}%</span>
+                            <span>Spent: {formatFinlyMoney(totals.spent, currency)}</span>
+                          </div>
+                          <input
+                            type="range"
+                            min="50"
+                            max="95"
+                            step="5"
+                            value={budgetAlertPct}
+                            onChange={(e) => setBudgetAlertPct(Number(e.target.value))}
+                            className="w-full accent-amber-400"
+                          />
+                        </div>
+
+                        <div className="space-y-2">
+                          <div className="text-xs font-bold">Category Limits</div>
+                          {[
+                            { name: 'Bills & Utilities', cap: 4000 },
+                            { name: 'Health', cap: 4000 },
+                            { name: 'Food & Dining', cap: 3000 },
+                            { name: 'Travel', cap: 2500 }
+                          ].map((cb) => {
+                            const used = txns.filter((t) => t.type === 'expense' && t.category === cb.name).reduce((a, b) => a + b.amount, 0);
+                            const p = Math.min(100, Math.round((used / cb.cap) * 100));
+                            return (
+                              <div key={cb.name} className={`rounded-xl p-2.5 space-y-1.5 ${pCard}`}>
+                                <div className="flex justify-between text-[10.5px] font-bold">
+                                  <span>{getFinlyCategoryIcon(cb.name)} {cb.name}</span>
+                                  <span>{formatFinlyMoney(used, currency)} / {formatFinlyMoney(cb.cap, currency)}</span>
+                                </div>
+                                <div className="h-1.5 rounded-full bg-slate-700/35 overflow-hidden">
+                                  <div style={{ width: `${p}%` }} className={`h-full rounded-full ${p >= budgetAlertPct ? 'bg-amber-400' : 'bg-cyan-400'}`} />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TAB 5C: CATEGORIES */}
+                    {phoneTab === 'categories' && (
+                      <div className="space-y-3">
+                        <div className={`grid grid-cols-2 p-1 rounded-xl text-xs font-bold ${pCard}`}>
+                          <button type="button" onClick={() => setCatTab('expense')} className={`py-1.5 rounded-lg ${catTab === 'expense' ? 'bg-amber-400 text-slate-950 font-black' : 'opacity-70'}`}>
+                            Expense
+                          </button>
+                          <button type="button" onClick={() => setCatTab('income')} className={`py-1.5 rounded-lg ${catTab === 'income' ? 'bg-cyan-400 text-slate-950 font-black' : 'opacity-70'}`}>
+                            Income
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 text-center">
+                          {(catTab === 'expense' ? [...FINLY_CATEGORY_TILES, ...customCategories] : FINLY_INCOME_TILES).map((cat) => (
+                            <div key={cat.name} className={`rounded-xl p-2.5 ${pCard}`}>
+                              <div className="text-lg">{cat.icon}</div>
+                              <div className="text-[9.5px] font-bold truncate mt-1">{cat.name}</div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={newCatName}
+                            onChange={(e) => setNewCatName(e.target.value)}
+                            placeholder="New custom category..."
+                            className={`flex-1 min-w-0 rounded-xl px-3 py-2 text-xs outline-none ${pCard}`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!newCatName.trim()) return;
+                              setCustomCategories((p) => [...p, { name: newCatName.trim(), icon: '⭐' }]);
+                              setSimToast(`Added custom category "${newCatName.trim()}"`);
+                              setNewCatName('');
+                            }}
+                            className="px-3 py-2 rounded-xl bg-amber-400 text-slate-950 font-black text-xs shrink-0"
+                          >
+                            + Add
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TAB 5D: EXPORT & BACKUP */}
+                    {phoneTab === 'export' && (
+                      <div className="space-y-2.5">
+                        <div className="text-sm font-extrabold">Export &amp; Offline Backup</div>
+                        <button
+                          type="button"
+                          onClick={() => handleFinlyExport('pdf')}
+                          className={`w-full text-left rounded-2xl p-3.5 flex items-center justify-between gap-2 hover:border-cyan-400 transition-colors ${pCard}`}
+                        >
+                          <div>
+                            <div className="text-xs font-extrabold text-cyan-400">Monthly Summary Report</div>
+                            <div className="text-[10px] opacity-70">Formatted Dec 2026 financial statement</div>
+                          </div>
+                          <Download className="w-4 h-4 text-cyan-400 shrink-0" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleFinlyExport('csv')}
+                          className={`w-full text-left rounded-2xl p-3.5 flex items-center justify-between gap-2 hover:border-emerald-400 transition-colors ${pCard}`}
+                        >
+                          <div>
+                            <div className="text-xs font-extrabold text-emerald-400">Export CSV Ledger</div>
+                            <div className="text-[10px] opacity-70">{txns.length} transactions ready for Excel/Sheets</div>
+                          </div>
+                          <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleFinlyExport('json')}
+                          className={`w-full text-left rounded-2xl p-3.5 flex items-center justify-between gap-2 hover:border-amber-400 transition-colors ${pCard}`}
+                        >
+                          <div>
+                            <div className="text-xs font-extrabold text-amber-400">Full JSON Vault Backup</div>
+                            <div className="text-[10px] opacity-70">Portable offline or optional Google Drive copy</div>
+                          </div>
+                          <HardDrive className="w-4 h-4 text-amber-400 shrink-0" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* AUTHENTIC 5-SLOT ICON BOTTOM NAV WITH RAISED CENTER '+' FAB */}
+                  <div className="absolute bottom-3 left-3 right-3 rounded-2xl bg-[#071F2C]/95 border border-cyan-400/25 px-2 py-1.5 grid grid-cols-5 items-center text-[9px] font-bold text-slate-300 shadow-xl">
+                    <button
+                      type="button"
+                      onClick={() => setPhoneTab('home')}
+                      className={`flex flex-col items-center gap-0.5 py-1 rounded-xl ${phoneTab === 'home' ? 'text-cyan-300' : 'opacity-70'}`}
+                    >
+                      <Home className="w-4 h-4" />
+                      <span>Home</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPhoneTab('txns')}
+                      className={`flex flex-col items-center gap-0.5 py-1 rounded-xl ${phoneTab === 'txns' ? 'text-cyan-300' : 'opacity-70'}`}
+                    >
+                      <Receipt className="w-4 h-4" />
+                      <span>Txns</span>
+                    </button>
+                    <div className="flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setPhoneTab('add')}
+                        aria-label="Quick Add Transaction"
+                        className="-mt-5 w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-400 via-sky-400 to-amber-300 text-slate-950 shadow-lg shadow-cyan-500/40 flex items-center justify-center hover:scale-105 transition-transform"
+                      >
+                        <Plus className="w-5 h-5 stroke-[3]" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPhoneTab('analytics')}
+                      className={`flex flex-col items-center gap-0.5 py-1 rounded-xl ${phoneTab === 'analytics' ? 'text-cyan-300' : 'opacity-70'}`}
+                    >
+                      <PieChart className="w-4 h-4" />
+                      <span>Stats</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPhoneTab(isMoreSection ? 'accounts' : 'accounts')}
+                      className={`flex flex-col items-center gap-0.5 py-1 rounded-xl ${isMoreSection ? 'text-amber-300' : 'opacity-70'}`}
+                    >
+                      <Grid className="w-4 h-4" />
+                      <span>More</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 3. SMOOTH 9-SCREEN INTERFACE SHOWCASE (ALL 9 CARDS UNIQUE + LIVE SIMULATOR JUMP) */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div className="space-y-2">
+              <div className="text-xs font-mono font-bold uppercase tracking-[0.2em] text-cyan-400">
+                REAL INTERFACE SHOWCASE · 09 SCREENS
+              </div>
+              <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight">Every screen, built for calm.</h2>
+            </div>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => scrollSpotlight(spotlightIdx - 1)} className={`p-3 rounded-xl border ${pageSurface}`}>
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button type="button" onClick={() => scrollSpotlight(spotlightIdx + 1)} className={`p-3 rounded-xl border ${pageSurface}`}>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className={`rounded-[2.2rem] p-6 sm:p-10 border overflow-hidden ${pageSurface}`}>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <div className="lg:col-span-5 space-y-4 min-w-0">
+                <span className="inline-block font-mono text-[10.5px] font-bold px-3 py-1 rounded-full bg-cyan-500/15 text-cyan-400 border border-cyan-400/30">
+                  {currentSpot.badge}
+                </span>
+                <h3 className="text-2xl sm:text-3xl font-extrabold">{currentSpot.title}</h3>
+                <p className={`text-sm leading-relaxed ${pageMuted}`}>{currentSpot.desc}</p>
+                <button
+                  type="button"
+                  onClick={() => openSpotlightInPhone(currentSpot)}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400 hover:text-amber-300"
+                >
+                  Open in live simulator <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+                <div className="flex flex-wrap gap-1.5 pt-2">
+                  {FINLY_SPOTLIGHT_SCREENS.map((sc, idx) => (
+                    <button
+                      key={sc.id}
+                      type="button"
+                      onClick={() => scrollSpotlight(idx)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ${
+                        spotlightIdx === idx ? 'bg-cyan-400 text-slate-950 border-cyan-400' : isDark ? 'bg-white/5 border-white/10 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {String(idx + 1).padStart(2, '0')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="lg:col-span-7 min-w-0">
+                <div
+                  ref={carouselRef}
+                  onScroll={handleCarouselScroll}
+                  className="finly-no-scrollbar flex items-center gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth py-3 px-4"
+                >
+                  {FINLY_SPOTLIGHT_SCREENS.map((sc, idx) => (
+                    <button
+                      key={sc.id}
+                      type="button"
+                      ref={(el) => { slideRefs.current[idx] = el; }}
+                      onClick={() => scrollSpotlight(idx)}
+                      className={`snap-center shrink-0 rounded-[2rem] p-1.5 border transition-all duration-300 ${
+                        spotlightIdx === idx ? 'w-[232px] h-[360px] border-cyan-400 scale-100 opacity-100 shadow-xl shadow-cyan-500/20' : 'w-[208px] h-[330px] border-white/15 opacity-60'
+                      }`}
+                    >
+                      <div className="w-full h-full rounded-[1.6rem] overflow-hidden">
+                        <FinlySpotlightPreview screenId={sc.id} />
+                      </div>
                     </button>
                   ))}
                 </div>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* 3. SMOOTH 9-SCREEN INTERFACE SHOWCASE */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-          <div className="space-y-2">
-            <div className="text-xs font-mono font-bold uppercase tracking-[0.2em] text-cyan-400">
-              REAL INTERFACE SHOWCASE · 09 SCREENS
-            </div>
-            <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight">Every screen, built for calm.</h2>
-          </div>
-          <div className="flex gap-2">
-            <button type="button" onClick={() => scrollSpotlight(spotlightIdx - 1)} className={`p-3 rounded-xl border ${pageSurface}`}>
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button type="button" onClick={() => scrollSpotlight(spotlightIdx + 1)} className={`p-3 rounded-xl border ${pageSurface}`}>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        {/* 4. UPGRADED CHAOS TO CLARITY OPTICAL LENS */}
+        <FinlyChaosToClarity isDark={isDark} />
 
-        <div className={`rounded-[2.2rem] p-6 sm:p-10 border overflow-hidden ${pageSurface}`}>
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-5 space-y-4 min-w-0">
-              <span className="inline-block font-mono text-[10.5px] font-bold px-3 py-1 rounded-full bg-cyan-500/15 text-cyan-400 border border-cyan-400/30">
-                {currentSpot.badge}
-              </span>
-              <h3 className="text-2xl sm:text-3xl font-extrabold">{currentSpot.title}</h3>
-              <p className={`text-sm leading-relaxed ${pageMuted}`}>{currentSpot.desc}</p>
-              <div className="flex flex-wrap gap-1.5 pt-2">
-                {FINLY_SPOTLIGHT_SCREENS.map((sc, idx) => (
-                  <button
-                    key={sc.id}
-                    type="button"
-                    onClick={() => scrollSpotlight(idx)}
-                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ${
-                      spotlightIdx === idx ? 'bg-cyan-400 text-slate-950 border-cyan-400' : isDark ? 'bg-white/5 border-white/10 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {String(idx + 1).padStart(2, '0')}
-                  </button>
-                ))}
+        {/* 5. FAQ & NEXT APP HANDOFF */}
+        <section className="max-w-4xl mx-auto px-4 sm:px-6 py-12 space-y-10">
+          <div className="space-y-3">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-center mb-6">Frequently Asked Questions</h2>
+            {FINLY_FAQS.map((f, idx) => (
+              <div key={f.q} className={`rounded-2xl border overflow-hidden ${pageSurface}`}>
+                <button type="button" onClick={() => setOpenFaq(openFaq === idx ? -1 : idx)} className="w-full p-5 flex items-center justify-between text-left text-sm font-bold gap-4">
+                  <span>{f.q}</span>
+                  <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${openFaq === idx ? 'rotate-180 text-cyan-400' : ''}`} />
+                </button>
+                {openFaq === idx && <div className={`px-5 pb-5 text-xs sm:text-sm leading-relaxed ${pageMuted}`}>{f.a}</div>}
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('app', 'gps-camera')}
+            className={`w-full text-left rounded-3xl p-7 border flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-sky-400/60 transition-colors ${pageSurface}`}
+          >
+            <div className="flex items-center gap-4">
+              <GpsCameraOriginalLogo size={48} />
+              <div>
+                <div className="font-mono text-[10px] font-bold uppercase tracking-widest text-sky-400">NEXT IN THE COLLECTION · 02</div>
+                <div className="text-xl font-extrabold">GPS Camera</div>
+                <div className={`text-xs ${pageMuted}`}>Location photography, 1080p live GPS videos &amp; A4 PDF site reports.</div>
               </div>
             </div>
-            <div className="lg:col-span-7 min-w-0">
-              <div ref={carouselRef} className="finly-no-scrollbar flex items-center gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth py-3 px-4">
-                {FINLY_SPOTLIGHT_SCREENS.map((sc, idx) => (
-                  <button
-                    key={sc.id}
-                    type="button"
-                    ref={(el) => { slideRefs.current[idx] = el; }}
-                    onClick={() => scrollSpotlight(idx)}
-                    className={`snap-center shrink-0 rounded-[2rem] p-1.5 border transition-all duration-300 ${
-                      spotlightIdx === idx ? 'w-[232px] h-[360px] border-cyan-400 scale-100 opacity-100' : 'w-[208px] h-[330px] border-white/15 opacity-60'
-                    }`}
-                  >
-                    <div className="w-full h-full rounded-[1.6rem] overflow-hidden">
-                      <FinlySpotlightPreview screenId={sc.id} />
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. CHAOS TO CLARITY */}
-      <FinlyChaosToClarity isDark={isDark} />
-
-      {/* 5. FAQ & NEXT APP HANDOFF */}
-      <section className="max-w-4xl mx-auto px-4 sm:px-6 py-12 space-y-10">
-        <div className="space-y-3">
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-center mb-6">Frequently Asked Questions</h2>
-          {FINLY_FAQS.map((f, idx) => (
-            <div key={f.q} className={`rounded-2xl border overflow-hidden ${pageSurface}`}>
-              <button type="button" onClick={() => setOpenFaq(openFaq === idx ? -1 : idx)} className="w-full p-5 flex items-center justify-between text-left text-sm font-bold gap-4">
-                <span>{f.q}</span>
-                <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${openFaq === idx ? 'rotate-180 text-cyan-400' : ''}`} />
-              </button>
-              {openFaq === idx && <div className={`px-5 pb-5 text-xs sm:text-sm leading-relaxed ${pageMuted}`}>{f.a}</div>}
-            </div>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => onNavigate('app', 'gps-camera')}
-          className={`w-full text-left rounded-3xl p-7 border flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-sky-400/60 transition-colors ${pageSurface}`}
-        >
-          <div className="flex items-center gap-4">
-            <GpsCameraOriginalLogo size={48} />
-            <div>
-              <div className="font-mono text-[10px] font-bold uppercase tracking-widest text-sky-400">NEXT IN THE COLLECTION · 02</div>
-              <div className="text-xl font-extrabold">GPS Camera</div>
-              <div className={`text-xs ${pageMuted}`}>Location photography, 1080p live GPS videos &amp; A4 PDF site reports.</div>
-            </div>
-          </div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-400">Explore GPS Camera <ArrowRight className="w-4 h-4" /></span>
-        </button>
-      </section>
-    </main>
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-400">Explore GPS Camera <ArrowRight className="w-4 h-4" /></span>
+          </button>
+        </section>
+      </main>
+    </>
   );
 };
 
@@ -7491,4 +8717,3 @@ export default function App() {
     </div>
   );
 }
-
