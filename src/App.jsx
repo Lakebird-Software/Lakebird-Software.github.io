@@ -1,4 +1,4 @@
-```react
+react
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   AlertTriangle,
@@ -7492,4 +7492,4 @@ export default function App() {
     </div>
   );
 }
-```
+
