@@ -2408,6 +2408,31 @@ const GPS_FAQS = [
   { q: 'Why does GPS Camera show ads?', a: 'To keep all core features — including geotagged 1080p video, project folders, and A4 PDF reports — free to use, GPS Camera integrates Google AdMob over encrypted TLS, disclosed transparently in our Privacy Policy.' }
 ];
 
+// Smooth cubic-ease horizontal scroll helper for Interface Showcases (prevents snap jumps)
+const animateHorizontalScroll = (el, targetLeft, duration = 460, onDone) => {
+  if (!el) return () => {};
+  const startLeft = el.scrollLeft;
+  const delta = targetLeft - startLeft;
+  if (Math.abs(delta) < 1) {
+    if (onDone) onDone();
+    return () => {};
+  }
+  let rafId = 0;
+  const startTime = performance.now();
+  const step = (now) => {
+    const progress = Math.min(1, (now - startTime) / duration);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    el.scrollLeft = startLeft + delta * eased;
+    if (progress < 1) {
+      rafId = requestAnimationFrame(step);
+    } else if (onDone) {
+      onDone();
+    }
+  };
+  rafId = requestAnimationFrame(step);
+  return () => cancelAnimationFrame(rafId);
+};
+
 // High-resolution 7-continent geographic polygons (lon, lat) for the Holographic 3D Earth
 const EARTH_CONTINENTS_7 = [
   // 1. North America + Central America
@@ -3200,6 +3225,7 @@ const GpsCameraDedicatedPage = ({ isDark, onNavigate }) => {
   const carouselTrackRef = useRef(null);
   const slideRefs = useRef([]);
   const isProgrammaticScrollRef = useRef(false);
+  const cancelScrollAnimRef = useRef(null);
 
   const [globeTelemetry, setGlobeTelemetry] = useState({ lat: '16.0000° N', lng: '77.6000° E' });
   const [phoneView, setPhoneView] = useState('camera');
@@ -3331,13 +3357,17 @@ const GpsCameraDedicatedPage = ({ isDark, onNavigate }) => {
     const track = carouselTrackRef.current;
     const slide = slideRefs.current[wrapped];
     if (track && slide) {
+      if (cancelScrollAnimRef.current) cancelScrollAnimRef.current();
       isProgrammaticScrollRef.current = true;
-      const targetLeft = slide.offsetLeft - (track.clientWidth - slide.clientWidth) / 2;
-      track.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
-      window.setTimeout(() => {
+      const targetLeft = Math.max(0, slide.offsetLeft - (track.clientWidth - slide.clientWidth) / 2);
+      cancelScrollAnimRef.current = animateHorizontalScroll(track, targetLeft, 480, () => {
         isProgrammaticScrollRef.current = false;
-      }, 450);
+      });
     }
+  }, []);
+
+  useEffect(() => () => {
+    if (cancelScrollAnimRef.current) cancelScrollAnimRef.current();
   }, []);
 
   const handleCarouselScroll = useCallback(() => {
@@ -3385,23 +3415,6 @@ const GpsCameraDedicatedPage = ({ isDark, onNavigate }) => {
 
       {/* 1. CLEAN HERO STAGE + INTERACTIVE 7-CONTINENT 3D EARTH */}
       <section className="relative max-w-6xl mx-auto px-4 sm:px-6 pb-16 sm:pb-24">
-        <div className="relative z-20 mb-8 flex flex-wrap items-center justify-between gap-3">
-          <button
-            onClick={() => onNavigate('home')}
-            className={`inline-flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-xl border transition-colors ${
-              isDark
-                ? 'bg-[#071524]/90 border-white/15 hover:border-sky-400/50 text-slate-200'
-                : 'bg-white/90 border-slate-200 hover:border-sky-500 text-slate-800'
-            }`}
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to Lakebird Studio
-          </button>
-
-          <span className="font-mono text-[10.5px] sm:text-[11px] font-bold uppercase tracking-widest text-sky-400">
-            02 · PRODUCT COLLECTION · GPS CAMERA
-          </span>
-        </div>
-
         <div
           className={`relative rounded-[2.2rem] sm:rounded-[2.6rem] border overflow-hidden px-6 py-10 sm:px-12 sm:py-16 min-h-[520px] sm:min-h-[560px] flex flex-col justify-between ${
             isDark
@@ -3421,15 +3434,14 @@ const GpsCameraDedicatedPage = ({ isDark, onNavigate }) => {
           />
 
           <div className="relative z-10 max-w-xl space-y-6 pointer-events-none">
-            <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <div className="flex items-center gap-3.5 min-w-0">
               <GpsCameraOriginalLogo size={60} className="drop-shadow-[0_10px_24px_rgba(0,200,255,0.35)]" />
-              <div className="space-y-1.5 min-w-0">
-                <div className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono font-bold tracking-wider uppercase bg-sky-500/15 text-sky-300 border border-sky-400/30 max-w-full">
-                  <Globe className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>LIVE ON GOOGLE PLAY · PHOTOS, VIDEO &amp; PDF REPORTS</span>
+              <div className="min-w-0">
+                <div className="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight">
+                  GPS Camera
                 </div>
-                <div className={`text-xs font-semibold ${pageMuted}`}>
-                  GPS Camera: Geo Tagging by Lakebird Software
+                <div className={`text-sm font-normal leading-snug mt-0.5 ${pageMuted}`}>
+                  GEO Tagging
                 </div>
               </div>
             </div>
@@ -3856,7 +3868,7 @@ const GpsCameraDedicatedPage = ({ isDark, onNavigate }) => {
               <div
                 ref={carouselTrackRef}
                 onScroll={handleCarouselScroll}
-                className="finly-no-scrollbar flex items-center gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth py-3 px-4"
+                className="finly-no-scrollbar flex items-center gap-4 overflow-x-auto py-4 px-6"
               >
                 {GPS_SPOTLIGHT_SCREENS.map((sc, idx) => (
                   <button
@@ -3864,8 +3876,10 @@ const GpsCameraDedicatedPage = ({ isDark, onNavigate }) => {
                     type="button"
                     ref={(el) => { slideRefs.current[idx] = el; }}
                     onClick={() => scrollToSpotlight(idx)}
-                    className={`snap-center shrink-0 rounded-[2rem] p-1.5 border transition-all duration-300 ${
-                      spotlightIdx === idx ? 'w-[232px] h-[360px] border-sky-400 scale-100 opacity-100' : 'w-[208px] h-[330px] border-white/15 opacity-60'
+                    className={`shrink-0 w-[224px] h-[356px] rounded-[2rem] p-1.5 border transition-all duration-500 ease-out will-change-transform ${
+                      spotlightIdx === idx
+                        ? 'border-sky-400 scale-100 opacity-100 shadow-xl shadow-sky-500/20'
+                        : 'border-white/15 scale-[0.88] opacity-55 hover:opacity-80'
                     }`}
                   >
                     <div className="w-full h-full rounded-[1.6rem] overflow-hidden">
@@ -3882,7 +3896,7 @@ const GpsCameraDedicatedPage = ({ isDark, onNavigate }) => {
       {/* 4. TACTILE GEO-STAMPED FIELD DECK (OBJECT CLICK MOMENTUM) */}
       <GeoStampedMomentumDeck isDark={isDark} />
 
-      {/* 5. FAQ & NEXT APP HANDOFF (FILTRA) */}
+      {/* 5. FAQ, DOWNLOAD CTA & NEXT APP HANDOFF (FILTRA) */}
       <section className="max-w-4xl mx-auto px-4 sm:px-6 py-12 space-y-10">
         <div className="space-y-3">
           <h2 className="text-2xl sm:text-3xl font-extrabold text-center mb-6">Frequently Asked Questions</h2>
@@ -3895,6 +3909,34 @@ const GpsCameraDedicatedPage = ({ isDark, onNavigate }) => {
               {openFaq === idx && <div className={`px-5 pb-5 text-xs sm:text-sm leading-relaxed ${pageMuted}`}>{f.a}</div>}
             </div>
           ))}
+        </div>
+
+        {/* Download GPS Camera Big Purple Gradient CTA Card */}
+        <div
+          className={`relative rounded-[2.2rem] p-8 sm:p-11 border overflow-hidden text-center space-y-5 shadow-2xl ${
+            isDark
+              ? 'bg-gradient-to-br from-purple-700/35 via-[#1C113A]/95 to-indigo-950/90 border-purple-400/35 shadow-purple-950/50'
+              : 'bg-gradient-to-br from-purple-100 via-violet-50 to-indigo-100 border-purple-300/70 shadow-purple-900/10'
+          }`}
+        >
+          <div
+            className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full blur-3xl opacity-35"
+            style={{ background: 'radial-gradient(circle, #A855F7, #6366F1, transparent 70%)' }}
+          />
+          <div className="relative z-10 flex flex-col items-center space-y-4">
+            <GpsCameraOriginalLogo size={62} className="drop-shadow-[0_10px_24px_rgba(168,85,247,0.4)]" />
+            <div className="space-y-2 max-w-xl">
+              <h3 className="text-2xl sm:text-4xl font-black tracking-tight">
+                Download GPS Camera : GEO Tagging
+              </h3>
+              <p className={`text-xs sm:text-sm leading-relaxed ${pageMuted}`}>
+                Capture geotagged photos, 1080p live map videos, organized project folders, and instant A4 PDF site reports — stored locally on your device.
+              </p>
+            </div>
+            <div className="pt-1">
+              <GooglePlayBadge href={gpsApp.playStoreUrl} />
+            </div>
+          </div>
         </div>
 
         <button
@@ -4008,15 +4050,15 @@ const AppMonolith = ({ app, isDark, onEnter, onHoverPortal }) => {
               transform: `perspective(1100px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
               transition: tilt.hover ? 'transform 120ms ease-out' : 'transform 500ms ease-out'
             }}
-            className="grid grid-cols-3 gap-2.5 sm:gap-3 items-center w-full max-w-[460px]"
+            className="grid grid-cols-3 gap-2 sm:gap-3 items-center w-full max-w-[460px]"
           >
             {['left', 'center', 'right'].map((v) => (
               <div
                 key={v}
                 className={`rounded-2xl sm:rounded-3xl overflow-hidden border border-white/20 shadow-2xl transition-transform duration-500 ${
                   v === 'center'
-                    ? 'h-[260px] sm:h-[315px] scale-105 z-10'
-                    : 'h-[215px] sm:h-[260px] opacity-85 group-hover:opacity-100'
+                    ? 'aspect-[9/17] sm:aspect-auto sm:h-[315px] scale-105 z-10'
+                    : 'aspect-[9/16] sm:aspect-auto sm:h-[260px] opacity-85 group-hover:opacity-100'
                 }`}
               >
                 <AppScreenVisual slug={app.slug} variant={v} />
@@ -4058,18 +4100,7 @@ const PrivacyPolicyView = ({ policyKey, isDark, onNavigate, onOpenCookies }) => 
 
   return (
     <main className="relative z-10 pt-24 sm:pt-28 pb-20 max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          onClick={() => onNavigate('home')}
-          className={`inline-flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-xl border transition-colors ${
-            isDark
-              ? 'bg-[#071222]/90 border-white/15 hover:border-sky-400/50 text-slate-200'
-              : 'bg-white/90 border-slate-200 hover:border-sky-500 text-slate-800'
-          }`}
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to Lakebird Studio
-        </button>
-
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="flex flex-wrap gap-1.5">
           {Object.values(PRIVACY_POLICIES).map((p) => (
             <button
@@ -4182,116 +4213,115 @@ const PrivacyPolicyView = ({ policyKey, isDark, onNavigate, onOpenCookies }) => 
 };
 
 // ============================================================================
-// 10. DEDICATED FINLY FLAGSHIP PAGE (/apps/finly/)
+// 11B. DEDICATED FINLY FLAGSHIP PAGE (/apps/finly/)
+// - Hero-to-Footer Living Dual-Tone Cashflow Ribbons (Teal ₹ + Gold $)
+// - Full Restored Interactive Phone Simulator (Home, Txns, Quick Add, Analytics,
+//   Accounts, Budgets, Categories & Offline CSV/JSON/Summary Export)
+// - All 9 Unique Real Interface Showcase Cards with Smooth Cubic-Ease Glide
+// - Organic Auto-Flowing & Draggable "Chaos to Clarity" Liquid Lens
 // ============================================================================
 
 const FINLY_CURRENCIES = {
-  INR: { symbol: '₹', rate: 1, locale: 'en-IN' },
-  USD: { symbol: '$', rate: 0.012, locale: 'en-US' },
-  EUR: { symbol: '€', rate: 0.011, locale: 'de-DE' }
+  INR: { symbol: '₹', rate: 1 },
+  USD: { symbol: '$', rate: 0.012 },
+  EUR: { symbol: '€', rate: 0.011 }
 };
 
-const formatFinlyMoney = (inrAmount, currencyKey = 'INR') => {
-  const cfg = FINLY_CURRENCIES[currencyKey] || FINLY_CURRENCIES.INR;
-  const converted = Math.abs(inrAmount) * cfg.rate;
-  return `${cfg.symbol}${converted.toLocaleString(cfg.locale, {
-    minimumFractionDigits: 2,
+const formatFinlyMoney = (amountInr, currencyCode = 'INR') => {
+  const cfg = FINLY_CURRENCIES[currencyCode] || FINLY_CURRENCIES.INR;
+  const converted = amountInr * cfg.rate;
+  const formatted = converted.toLocaleString('en-IN', {
+    minimumFractionDigits: currencyCode === 'INR' ? 0 : 2,
     maximumFractionDigits: 2
-  })}`;
+  });
+  return `${cfg.symbol}${formatted}`;
 };
 
-const FINLY_INITIAL_TXNS = [
-  { id: 't-1', type: 'expense', amount: 700, category: 'Personal Care', account: 'UPI', date: '10 Dec 2026', note: 'Salon & essentials', tags: ['personal'] },
-  { id: 't-2', type: 'expense', amount: 600, category: 'Food & Dining', account: 'UPI', date: '09 Dec 2026', note: 'Dinner with friends', tags: ['food'] },
-  { id: 't-3', type: 'expense', amount: 2500, category: 'Health', account: 'UPI', date: '08 Dec 2026', note: 'Clinic & pharmacy', tags: ['family'] },
-  { id: 't-4', type: 'expense', amount: 1000, category: 'Travel', account: 'UPI', date: '07 Dec 2026', note: 'Train ticket', tags: ['vacation'] },
-  { id: 't-5', type: 'expense', amount: 2900, category: 'Bills & Utilities', account: 'UPI', date: '04 Dec 2026', note: 'Water & utility bill', tags: ['home'] },
-  { id: 't-6', type: 'expense', amount: 400, category: 'Groceries', account: 'UPI', date: '04 Dec 2026', note: 'Fresh vegetables', tags: ['food'] },
-  { id: 't-7', type: 'income', amount: 72000, category: 'Salary', account: 'UPI', date: '02 Dec 2026', note: 'Monthly salary credit', tags: ['business'] }
+const FINLY_ACCOUNT_META = [
+  { name: 'Cash', icon: '💵', base: 1450, bg: 'from-emerald-600 to-teal-700' },
+  { name: 'Bank', icon: '🏦', base: 12400, bg: 'from-sky-600 to-blue-700' },
+  { name: 'Credit Card', icon: '💳', base: 3200, bg: 'from-orange-500 to-amber-600' },
+  { name: 'UPI', icon: '⚡', base: 23542, bg: 'from-violet-600 to-indigo-700' }
 ];
 
 const FINLY_CATEGORY_COLORS = {
   'Bills & Utilities': '#38BDF8',
   Health: '#F43F5E',
-  Travel: '#F97316',
-  'Personal Care': '#D8B4FE',
-  'Food & Dining': '#FB923C',
-  Groceries: '#0EA5E9',
-  Shopping: '#FACC15',
-  Others: '#94A3B8'
+  Travel: '#A855F7',
+  'Personal Care': '#EC4899',
+  'Food & Dining': '#FBBF24',
+  Groceries: '#34D399',
+  Transport: '#FB923C',
+  Shopping: '#818CF8',
+  Entertainment: '#22D3EE',
+  Salary: '#00D4FF',
+  Freelance: '#10B981',
+  'Account Transfer': '#A78BFA'
 };
 
 const FINLY_CATEGORY_TILES = [
   { name: 'Food & Dining', icon: '🍽️' },
+  { name: 'Groceries', icon: '🛒' },
   { name: 'Transport', icon: '🚗' },
-  { name: 'Shopping', icon: '🛍️' },
   { name: 'Bills & Utilities', icon: '🧾' },
   { name: 'Health', icon: '❤️' },
-  { name: 'Entertainment', icon: '🎮' },
-  { name: 'Education', icon: '📚' },
-  { name: 'Travel', icon: '✈️' },
-  { name: 'Groceries', icon: '🛒' },
-  { name: 'Rent', icon: '🏠' },
   { name: 'Personal Care', icon: '💆' },
-  { name: 'Others', icon: '📌' }
-];
-
-const FINLY_TAG_CHIPS = [
-  { id: 'amazon', label: '📦 amazon' },
-  { id: 'business', label: '💼 business' },
-  { id: 'family', label: '👨‍👩‍👧 family' },
-  { id: 'food', label: '🍕 food' },
-  { id: 'netflix', label: '🎬 netflix' },
-  { id: 'vacation', label: '🌴 vacation' }
-];
-
-const FINLY_SPOTLIGHT_SCREENS = [
-  { id: 'home-dark', badge: '01 · HOME DASHBOARD (DARK)', title: 'Calm Cash Flow & Spending Insights', desc: 'Track monthly Spending, Income, Net Balance, Net Worth, and proactive anomaly alerts in one serene obsidian screen.', tab: 'home', theme: 'dark' },
-  { id: 'home-light', badge: '02 · HOME DASHBOARD (LIGHT)', title: 'Crisp Daylight Clarity Mode', desc: 'Switch smoothly between Deep Teal Dark Mode and Bright Daylight Mode with clear visual contrast across every balance.', tab: 'home', theme: 'light' },
-  { id: 'txns', badge: '03 · TRANSACTIONS LEDGER', title: 'Instant Search & Monthly Summaries', desc: 'Search any entry by name, note, or amount while viewing live Spent, Earned, and Balance cards for every month.', tab: 'txns', theme: 'dark' },
-  { id: 'add', badge: '04 · 3-SECOND QUICK ADD', title: 'Expense, Income, Transfers & Tags', desc: 'Record transactions with custom emoji tags, account selectors, date/time pickers, notes, and receipt attachments.', tab: 'add', theme: 'dark' },
-  { id: 'analytics', badge: '05 · VISUAL ANALYTICS', title: 'Daily Cash Flow & Category Donut', desc: 'Inspect Week, Month, Quarter, or Year cashflow bars alongside an interactive Spending by Category donut breakdown.', tab: 'analytics', theme: 'dark' },
-  { id: 'accounts', badge: '06 · MULTI-ACCOUNT BALANCES', title: 'Cash, Bank, Credit Card & UPI', desc: 'Color-coded wallet cards unify every account balance and transfer side-by-side without ever linking bank logins.', tab: 'accounts', theme: 'dark' },
-  { id: 'budgets', badge: '07 · BUDGET MANAGER', title: 'Smart Category Caps & Alert Sliders', desc: 'Set overall or category spending limits with custom warning thresholds (e.g. 80%) so surprises never sneak up.', tab: 'budgets', theme: 'dark' },
-  { id: 'categories', badge: '08 · CUSTOM CATEGORIES', title: '25+ Organized Expense & Income Tiles', desc: 'Tailor categories with emoji badges across both Expense and Income tabs, or create custom categories in seconds.', tab: 'categories', theme: 'dark' },
-  { id: 'export', badge: '09 · EXPORT & BACKUP', title: 'PDF, CSV & Full JSON Backups', desc: 'Generate formatted monthly PDF reports, spreadsheet-ready CSV ledgers, or complete JSON backups offline or to Google Drive.', tab: 'export', theme: 'dark' }
-];
-
-const FINLY_FAQS = [
-  { q: 'Is FINLY really 100% ad-free and offline?', a: 'Yes. FINLY contains zero ads, zero third-party tracking SDKs, and runs completely offline using local on-device SQLite storage.' },
-  { q: 'Do I need to link my bank account or create a FINLY login?', a: 'Never. FINLY requires no account sign-up and never asks for banking credentials or SMS permissions.' },
-  { q: 'How do PDF, CSV, and JSON backups work?', a: 'You can export formatted monthly PDF summaries, spreadsheet-ready CSV files, or full portable .json backups anytime locally or to your personal Google Drive.' },
-  { q: 'Can I track Cash, Bank, Credit Card, and UPI separately?', a: 'Yes. FINLY includes dedicated color-coded account wallets with instant inter-account transfers and a combined Net Worth view.' }
+  { name: 'Travel', icon: '🚆' },
+  { name: 'Shopping', icon: '🛍️' },
+  { name: 'Entertainment', icon: '🎬' }
 ];
 
 const FINLY_INCOME_TILES = [
   { name: 'Salary', icon: '💼' },
   { name: 'Freelance', icon: '💻' },
-  { name: 'Investments', icon: '📈' },
-  { name: 'Bonus', icon: '🎁' },
-  { name: 'Refund', icon: '↩️' },
-  { name: 'Other Income', icon: '✨' }
+  { name: 'Dividends', icon: '📈' },
+  { name: 'Refunds', icon: '↩️' }
 ];
 
-const FINLY_ACCOUNT_META = [
-  { name: 'Cash', base: 1450, bg: 'from-emerald-600 to-teal-700', accent: 'text-emerald-300', icon: '💵' },
-  { name: 'Bank', base: 12400, bg: 'from-sky-600 to-blue-700', accent: 'text-sky-300', icon: '🏦' },
-  { name: 'Credit Card', base: 3200, bg: 'from-orange-500 to-amber-600', accent: 'text-amber-300', icon: '💳' },
-  { name: 'UPI', base: 23542, bg: 'from-violet-600 to-indigo-700', accent: 'text-violet-300', icon: '⚡' }
+const FINLY_TAG_CHIPS = [
+  { id: 'food', label: '🍕 food' },
+  { id: 'family', label: '🏡 family' },
+  { id: 'vacation', label: '✈️ trip' },
+  { id: 'business', label: '💼 work' },
+  { id: 'recurring', label: '🔁 monthly' }
 ];
 
 const getFinlyCategoryIcon = (name) => {
-  const found = [...FINLY_CATEGORY_TILES, ...FINLY_INCOME_TILES].find((c) => c.name === name);
+  const all = [...FINLY_CATEGORY_TILES, ...FINLY_INCOME_TILES];
+  const found = all.find((c) => c.name === name);
   return found ? found.icon : '💸';
 };
 
-// ============================================================================
-// FINLY HERO-TO-FOOTER LIVING CASHFLOW RIBBONS CANVAS (60FPS, z-0)
-// - Continuous Teal (₹) & Gold ($) silk splines from Hero down to Footer
-// - Radiant glowing ₹ and $ symbols riding the ribbon curves left-to-right
-// - Longer-lingering floating currency dust (₹, $, €) with gentle fade plateau
-// ============================================================================
+const FINLY_INITIAL_TXNS = [
+  { id: 't-1', type: 'expense', amount: 700, category: 'Personal Care', account: 'UPI', date: '10 Dec 2026', note: 'Haircut & Grooming', tags: ['personal'] },
+  { id: 't-2', type: 'expense', amount: 600, category: 'Food & Dining', account: 'UPI', date: '09 Dec 2026', note: 'Dinner with Friends', tags: ['food'] },
+  { id: 't-3', type: 'expense', amount: 2500, category: 'Health', account: 'UPI', date: '08 Dec 2026', note: 'Clinic & Pharmacy', tags: ['family'] },
+  { id: 't-4', type: 'expense', amount: 2900, category: 'Bills & Utilities', account: 'Bank', date: '05 Dec 2026', note: 'Electricity & Fiber', tags: ['recurring'] },
+  { id: 't-5', type: 'expense', amount: 1000, category: 'Travel', account: 'Credit Card', date: '04 Dec 2026', note: 'Weekend Train Ticket', tags: ['vacation'] },
+  { id: 't-6', type: 'expense', amount: 400, category: 'Groceries', account: 'Cash', date: '03 Dec 2026', note: 'Fresh Vegetables', tags: ['food'] },
+  { id: 't-7', type: 'income', amount: 72000, category: 'Salary', account: 'Bank', date: '02 Dec 2026', note: 'Monthly Salary', tags: ['business'] }
+];
 
+const FINLY_SPOTLIGHT_SCREENS = [
+  { id: 'home-dark', badge: '01 · HOME DASHBOARD (DARK)', title: 'Calm Cashflow at a Glance', desc: 'See Spending, Income, Net Balance, Net Worth, and Proactive Spending Insights in one serene obsidian view.', tab: 'home', theme: 'dark' },
+  { id: 'home-light', badge: '02 · DAYLIGHT MODE', title: 'Crisp Daylight Clarity', desc: 'Switch effortlessly between Deep Teal Obsidian Dark and airy Daylight Mist themes anytime.', tab: 'home', theme: 'light' },
+  { id: 'txns', badge: '03 · TRANSACTIONS LEDGER', title: 'Searchable Monthly Ledger', desc: 'Filter Expenses, Income, and Transfers instantly with live Spent, Earned, and Net Balance headers.', tab: 'txns' },
+  { id: 'add', badge: '04 · 3-SECOND QUICK ADD', title: 'Log Any Spend in Three Taps', desc: 'Switch between Expense, Income, and Transfer with visual category tiles, emoji tags, and wallet selectors.', tab: 'add' },
+  { id: 'analytics', badge: '05 · VISUAL ANALYTICS', title: 'Daily Cashflow & Category Donut', desc: 'Explore interactive category breakdowns across Week, Month, Quarter, and Year completely offline.', tab: 'analytics' },
+  { id: 'accounts', badge: '06 · MULTI-ACCOUNT WALLETS', title: 'Cash, Bank, Card & UPI Unified', desc: 'Track real balances across all your wallets and log transfers between accounts without bank logins.', tab: 'accounts' },
+  { id: 'budgets', badge: '07 · BUDGET MANAGER', title: 'Proactive Monthly Caps & Alerts', desc: 'Set custom monthly spending limits and warning thresholds so you stay comfortably on track.', tab: 'budgets' },
+  { id: 'categories', badge: '08 · CUSTOM CATEGORIES', title: '25+ Built-in & Custom Icons', desc: 'Organize spending your way with clean expense and income tiles plus unlimited custom categories.', tab: 'categories' },
+  { id: 'export', badge: '09 · EXPORT & BACKUP', title: 'PDF, CSV & Full JSON Portability', desc: 'Export clean reports for spreadsheets or save complete local/Google Drive JSON backups anytime.', tab: 'export' }
+];
+
+const FINLY_FAQS = [
+  { q: 'Does FINLY require bank logins or internet access?', a: 'No. FINLY is 100% offline-first and stores all your transactions, budgets, and accounts inside private local SQLite storage on your Android phone with zero bank linking.' },
+  { q: 'Is FINLY really 100% ad-free and tracking-free?', a: 'Yes. FINLY includes zero advertising networks, zero behavioral tracking pixels, and zero third-party analytics SDKs.' },
+  { q: 'Can I back up my records or switch to a new phone?', a: 'Yes. Export clean CSV ledgers, formatted monthly summaries, or a full portable JSON vault backup locally or to your personal Google Drive whenever you choose.' },
+  { q: 'Can I track Cash, Bank, Credit Card, and UPI separately?', a: 'Yes. Every transaction updates its exact wallet balance automatically, and internal transfers keep your Net Worth accurate without double-counting expenses.' }
+];
+
+// Continuous Hero-to-Footer Living Dual-Tone Cashflow Ribbons (Teal ₹ + Gold $)
 const FinlyCashflowRibbonsCanvas = ({ isDark }) => {
   const canvasRef = useRef(null);
   const darkRef = useRef(isDark);
@@ -4310,6 +4340,7 @@ const FinlyCashflowRibbonsCanvas = ({ isDark }) => {
     let w = window.innerWidth;
     let h = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pointer = { nx: 0, ny: 0 };
 
     const resize = () => {
       w = window.innerWidth;
@@ -4324,29 +4355,27 @@ const FinlyCashflowRibbonsCanvas = ({ isDark }) => {
     resize();
     window.addEventListener('resize', resize);
 
-    const pointer = { ny: 0 };
     const onMove = (e) => {
+      pointer.nx = (e.clientX / Math.max(1, w) - 0.5) * 2;
       pointer.ny = (e.clientY / Math.max(1, h) - 0.5) * 2;
     };
     window.addEventListener('mousemove', onMove, { passive: true });
 
-    // Longer-lingering floating currency dust (slower drift + smooth broad fade plateau)
     const symbols = ['₹', '$', '€', '₹', '₹'];
-    const glyphCount = w < 640 ? 16 : 24;
-    const glyphs = Array.from({ length: glyphCount }, (_, i) => ({
+    const glyphs = Array.from({ length: w < 640 ? 16 : 24 }, (_, i) => ({
       x: Math.random(),
       y: Math.random(),
       vy: 0.00008 + Math.random() * 0.00014,
       vx: (Math.random() - 0.5) * 0.00007,
       char: symbols[i % symbols.length],
-      size: 11 + Math.random() * 9,
+      size: 11 + Math.random() * 10,
       phase: Math.random() * Math.PI * 2,
       gold: i % 3 === 0
     }));
 
     const bundles = [
-      { type: 'teal', symbol: '₹', strands: 9, yBase: 0.56, slope: -0.2, amp: 50, freq: 1.55, speed: 0.62 },
-      { type: 'gold', symbol: '$', strands: 7, yBase: 0.69, slope: -0.11, amp: 42, freq: 1.25, speed: 0.5 }
+      { type: 'teal', symbol: '₹', strands: 9, yBase: 0.54, slope: -0.2, amp: 50, freq: 1.55, speed: 0.65 },
+      { type: 'gold', symbol: '$', strands: 7, yBase: 0.67, slope: -0.11, amp: 42, freq: 1.25, speed: 0.52 }
     ];
 
     let smoothScroll = 0;
@@ -4357,17 +4386,18 @@ const FinlyCashflowRibbonsCanvas = ({ isDark }) => {
       const isLight = !darkRef.current;
       const targetScroll = (window.scrollY || 0) / Math.max(1, h);
       smoothScroll += (targetScroll - smoothScroll) * 0.08;
+
       ctx.clearRect(0, 0, w, h);
 
-      // Calm Teal & Warm Gold Ambient Corner Glow
-      const g1 = ctx.createRadialGradient(w * 0.78, h * 0.22, 10, w * 0.78, h * 0.22, w * 0.52);
-      g1.addColorStop(0, isLight ? 'rgba(2, 132, 199, 0.13)' : 'rgba(0, 212, 255, 0.14)');
+      // Soft Ambient Radial Mist
+      const g1 = ctx.createRadialGradient(w * 0.78, h * 0.24, 10, w * 0.78, h * 0.24, w * 0.52);
+      g1.addColorStop(0, isLight ? 'rgba(2, 132, 199, 0.14)' : 'rgba(0, 212, 255, 0.15)');
       g1.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g1;
       ctx.fillRect(0, 0, w, h);
 
-      const g2 = ctx.createRadialGradient(w * 0.22, h * 0.78, 10, w * 0.22, h * 0.78, w * 0.48);
-      g2.addColorStop(0, isLight ? 'rgba(217, 119, 6, 0.09)' : 'rgba(255, 184, 0, 0.10)');
+      const g2 = ctx.createRadialGradient(w * 0.24, h * 0.78, 10, w * 0.24, h * 0.78, w * 0.48);
+      g2.addColorStop(0, isLight ? 'rgba(217, 119, 6, 0.10)' : 'rgba(255, 184, 0, 0.11)');
       g2.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g2;
       ctx.fillRect(0, 0, w, h);
@@ -4377,64 +4407,62 @@ const FinlyCashflowRibbonsCanvas = ({ isDark }) => {
 
       bundles.forEach((b) => {
         const isGold = b.type === 'gold';
-        const scrollWaveOffset = Math.sin(smoothScroll * 1.35 + (isGold ? 1.2 : 0)) * 26;
+        const scrollWaveOffset = Math.sin(smoothScroll * 1.4 + (isGold ? 1.2 : 0)) * 28;
 
-        // Wide volumetric ribbon sheen
         ctx.beginPath();
-        for (let x = -20; x <= w + 20; x += 22) {
+        for (let x = -20; x <= w + 20; x += 20) {
           const p = x / Math.max(1, w);
           const y =
             h * b.yBase +
             scrollWaveOffset +
             (p - 0.5) * h * b.slope +
             Math.sin(p * Math.PI * b.freq + t * b.speed) * b.amp +
-            pointer.ny * 16;
+            pointer.ny * 18;
           if (x === -20) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
         ctx.strokeStyle = isGold
-          ? isLight ? 'rgba(217, 119, 6, 0.07)' : 'rgba(255, 184, 0, 0.09)'
-          : isLight ? 'rgba(2, 132, 199, 0.08)' : 'rgba(0, 212, 255, 0.11)';
+          ? isLight ? 'rgba(217, 119, 6, 0.08)' : 'rgba(255, 184, 0, 0.10)'
+          : isLight ? 'rgba(2, 132, 199, 0.09)' : 'rgba(0, 212, 255, 0.12)';
         ctx.lineWidth = 42;
         ctx.stroke();
 
-        // Crisp silk filaments inside each ribbon
         for (let s = 0; s < b.strands; s++) {
           const norm = (s / (b.strands - 1)) * 2 - 1;
           ctx.beginPath();
           for (let x = -20; x <= w + 20; x += 18) {
             const p = x / Math.max(1, w);
             const waveA = Math.sin(p * Math.PI * b.freq + t * b.speed + norm * 0.42) * b.amp;
-            const waveB = Math.cos(p * Math.PI * 2.1 - t * 0.4 + s) * 13;
+            const waveB = Math.cos(p * Math.PI * 2.1 - t * 0.4 + s) * 14;
             const y =
               h * b.yBase +
               scrollWaveOffset +
               (p - 0.5) * h * b.slope +
               waveA +
               waveB +
-              norm * 24 +
-              pointer.ny * (14 + norm * 7);
+              norm * 25 +
+              pointer.ny * (16 + norm * 8);
             if (x === -20) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           }
           const centerBoost = 1 - Math.abs(norm) * 0.55;
-          const alpha = (isLight ? 0.30 : 0.38) * centerBoost;
+          const alpha = (isLight ? 0.34 : 0.42) * centerBoost;
           ctx.strokeStyle = isGold
             ? isLight ? `rgba(217, 119, 6, ${alpha})` : `rgba(255, 196, 46, ${alpha})`
             : isLight ? `rgba(2, 132, 199, ${alpha})` : `rgba(0, 224, 255, ${alpha})`;
-          ctx.lineWidth = Math.abs(norm) < 0.25 ? 1.5 : 0.8;
+          ctx.lineWidth = Math.abs(norm) < 0.25 ? 1.55 : 0.85;
           ctx.stroke();
         }
 
-        // Flowing luminous currency symbol (₹ on Teal, $ on Gold) with radiant shine
-        const beadP = ((t * (isGold ? 0.105 : 0.135)) % 1.2) - 0.1;
+        // Flowing luminous ₹ (Teal) and $ (Gold) symbols riding the ribbon wave
+        const beadP = ((t * (isGold ? 0.11 : 0.14)) % 1.2) - 0.1;
         const bx = beadP * w;
         const spineY = (pVal) =>
           h * b.yBase +
           scrollWaveOffset +
           (pVal - 0.5) * h * b.slope +
           Math.sin(pVal * Math.PI * b.freq + t * b.speed) * b.amp +
-          pointer.ny * 16;
+          pointer.ny * 18;
         const by = spineY(beadP);
         const nextBy = spineY(beadP + 0.01);
         const slopeAngle = Math.max(-0.28, Math.min(0.28, Math.atan2(nextBy - by, w * 0.01)));
@@ -4457,15 +4485,15 @@ const FinlyCashflowRibbonsCanvas = ({ isDark }) => {
         ctx.shadowColor = isGold ? '#ffb800' : '#00d4ff';
         ctx.shadowBlur = 16;
         ctx.fillStyle = isLight
-          ? (isGold ? '#b45309' : '#0369a1')
-          : (isGold ? '#fff3c4' : '#e0fbff');
+          ? isGold ? '#b45309' : '#0369a1'
+          : isGold ? '#fff3c4' : '#e0fbff';
         ctx.fillText(b.symbol, 0, 0);
         ctx.restore();
       });
 
       ctx.restore();
 
-      // Longer-lingering floating currency dust (broad slow fade plateau + smooth edge fade)
+      // Longer-lingering floating currency dust
       glyphs.forEach((g) => {
         g.y -= g.vy;
         g.x += g.vx;
@@ -4516,7 +4544,6 @@ const FinlyCashflowRibbonsCanvas = ({ isDark }) => {
 const FinlySpotlightPreview = ({ screenId }) => {
   const isLight = screenId === 'home-light';
 
-  // 01 & 02: Home Dashboard (Dark & Daylight)
   if (screenId === 'home-dark' || screenId === 'home-light') {
     return (
       <div className={`w-full h-full p-3.5 flex flex-col justify-between text-[9px] ${isLight ? 'bg-[#EDF5F9] text-slate-900' : 'bg-[#031B26] text-white'}`}>
@@ -4556,7 +4583,6 @@ const FinlySpotlightPreview = ({ screenId }) => {
     );
   }
 
-  // 03: Transactions Ledger
   if (screenId === 'txns') {
     return (
       <div className="w-full h-full bg-[#031B26] text-white p-3.5 flex flex-col justify-between text-[8.5px]">
@@ -4598,7 +4624,6 @@ const FinlySpotlightPreview = ({ screenId }) => {
     );
   }
 
-  // 04: 3-Second Quick Add
   if (screenId === 'add') {
     return (
       <div className="w-full h-full bg-[#031B26] text-white p-3.5 flex flex-col justify-between text-[8.5px]">
@@ -4635,7 +4660,6 @@ const FinlySpotlightPreview = ({ screenId }) => {
     );
   }
 
-  // 05: Visual Analytics
   if (screenId === 'analytics') {
     return (
       <div className="w-full h-full bg-[#031B26] text-white p-3.5 flex flex-col justify-between text-[8.5px]">
@@ -4668,7 +4692,6 @@ const FinlySpotlightPreview = ({ screenId }) => {
     );
   }
 
-  // 06: Multi-Account Balances
   if (screenId === 'accounts') {
     return (
       <div className="w-full h-full bg-[#031B26] text-white p-3.5 flex flex-col justify-between text-[9px]">
@@ -4694,7 +4717,6 @@ const FinlySpotlightPreview = ({ screenId }) => {
     );
   }
 
-  // 07: Budget Manager
   if (screenId === 'budgets') {
     return (
       <div className="w-full h-full bg-[#031B26] text-white p-3.5 flex flex-col justify-between text-[8.5px]">
@@ -4733,7 +4755,6 @@ const FinlySpotlightPreview = ({ screenId }) => {
     );
   }
 
-  // 08: Custom Categories
   if (screenId === 'categories') {
     return (
       <div className="w-full h-full bg-[#031B26] text-white p-3.5 flex flex-col justify-between text-[8.5px]">
@@ -4760,7 +4781,6 @@ const FinlySpotlightPreview = ({ screenId }) => {
     );
   }
 
-  // 09: Export & Backup
   return (
     <div className="w-full h-full bg-[#031B26] text-white p-3.5 flex flex-col justify-between text-[8.5px]">
       <div className="font-extrabold text-xs">Export &amp; Backup</div>
@@ -4793,28 +4813,102 @@ const FinlySpotlightPreview = ({ screenId }) => {
 };
 
 // ============================================================================
-// UPGRADED "CHAOS TO CLARITY" OPTICAL REVEAL LENS
-// - Dense scattered receipts, UPI debits, sticky bills, SMS pings underneath
-// - Visible glowing cyan-to-gold optical ring following hover & touch-drag
+// UPGRADED "CHAOS TO CLARITY" ORGANIC FLOWING & DRAGGABLE LENS
 // ============================================================================
 
 const FinlyChaosToClarity = ({ isDark }) => {
   const containerRef = useRef(null);
+  const revealLayerRef = useRef(null);
+  const blobPathRef = useRef(null);
+  const badgeRef = useRef(null);
+
   const [fullReveal, setFullReveal] = useState(false);
-  const [lens, setLens] = useState({ x: 54, y: 50, px: 0, py: 0, active: false });
+  const [isInteracting, setIsInteracting] = useState(false);
+
+  const fullRevealRef = useRef(false);
+  const pointerRef = useRef({ active: false, x: 50, y: 50 });
+  const posRef = useRef({ x: 50, y: 50 });
+
+  useEffect(() => {
+    fullRevealRef.current = fullReveal;
+  }, [fullReveal]);
 
   const updatePos = useCallback((clientX, clientY) => {
     const r = containerRef.current?.getBoundingClientRect();
     if (!r) return;
-    const clampedX = Math.max(24, Math.min(r.width - 24, clientX - r.left));
-    const clampedY = Math.max(24, Math.min(r.height - 24, clientY - r.top));
-    setLens({
-      x: (clampedX / Math.max(1, r.width)) * 100,
-      y: (clampedY / Math.max(1, r.height)) * 100,
-      px: clampedX,
-      py: clampedY,
-      active: true
-    });
+    const xPct = Math.max(10, Math.min(90, ((clientX - r.left) / Math.max(1, r.width)) * 100));
+    const yPct = Math.max(14, Math.min(86, ((clientY - r.top) / Math.max(1, r.height)) * 100));
+    pointerRef.current = { active: true, x: xPct, y: yPct };
+    setIsInteracting(true);
+  }, []);
+
+  useEffect(() => {
+    let rafId = 0;
+    let t = 0;
+    const POINTS = 36;
+
+    const animateBlob = () => {
+      t += 0.018;
+      const el = containerRef.current;
+      const revealEl = revealLayerRef.current;
+      const pathEl = blobPathRef.current;
+      const badgeEl = badgeRef.current;
+
+      if (el && revealEl && !fullRevealRef.current) {
+        const w = Math.max(300, el.clientWidth);
+        const h = Math.max(320, el.clientHeight);
+
+        const targetX = pointerRef.current.active
+          ? pointerRef.current.x
+          : 50 + Math.sin(t * 0.58) * 30 + Math.cos(t * 0.31) * 8;
+        const targetY = pointerRef.current.active
+          ? pointerRef.current.y
+          : 50 + Math.sin(t * 0.86) * 22;
+
+        const ease = pointerRef.current.active ? 0.16 : 0.055;
+        posRef.current.x += (targetX - posRef.current.x) * ease;
+        posRef.current.y += (targetY - posRef.current.y) * ease;
+
+        const cx = (posRef.current.x / 100) * w;
+        const cy = (posRef.current.y / 100) * h;
+        const baseR = pointerRef.current.active
+          ? Math.min(w, h) * 0.34
+          : Math.min(w, h) * 0.3;
+
+        const polyPts = [];
+        const svgPts = [];
+
+        for (let i = 0; i < POINTS; i++) {
+          const ang = (i / POINTS) * Math.PI * 2;
+          const wobble =
+            1 +
+            0.14 * Math.sin(ang * 3 + t * 1.45) +
+            0.09 * Math.cos(ang * 2 - t * 1.1) +
+            0.06 * Math.sin(ang * 5 + t * 0.85);
+          const rx = baseR * 1.18 * wobble;
+          const ry = baseR * 0.92 * wobble;
+          const px = cx + Math.cos(ang) * rx;
+          const py = cy + Math.sin(ang) * ry;
+          polyPts.push(`${((px / w) * 100).toFixed(2)}% ${((py / h) * 100).toFixed(2)}%`);
+          svgPts.push(`${((px / w) * 100).toFixed(2)},${((py / h) * 100).toFixed(2)}`);
+        }
+
+        revealEl.style.clipPath = `polygon(${polyPts.join(', ')})`;
+        if (pathEl) {
+          pathEl.setAttribute('points', svgPts.join(' '));
+        }
+        if (badgeEl) {
+          const topPct = Math.max(6, posRef.current.y - ((baseR * 1.05) / h) * 100);
+          badgeEl.style.left = `${posRef.current.x}%`;
+          badgeEl.style.top = `${topPct}%`;
+        }
+      }
+
+      rafId = requestAnimationFrame(animateBlob);
+    };
+
+    rafId = requestAnimationFrame(animateBlob);
+    return () => cancelAnimationFrame(rafId);
   }, []);
 
   const chaosItems = [
@@ -4828,8 +4922,6 @@ const FinlyChaosToClarity = ({ isDark }) => {
     { head: 'BUDGET CHECK??', body: 'How much is even left this month?', tag: 'CHAOS', rot: 2.8, border: 'border-rose-500/40' }
   ];
 
-  const lensRadius = lens.active ? 148 : 112;
-
   return (
     <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
@@ -4841,7 +4933,7 @@ const FinlyChaosToClarity = ({ isDark }) => {
             Sweep away scattered spends.
           </h2>
           <p className={`text-sm sm:text-base ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-            Hover with your cursor or drag your finger across raw UPI pings and crumpled receipts to illuminate FINLY&apos;s calm organized dashboard underneath.
+            Watch the organic Clarity Lens glide across raw UPI pings and crumpled receipts — or hover and drag it yourself to reveal FINLY&apos;s calm organized dashboard underneath.
           </p>
         </div>
 
@@ -4858,14 +4950,21 @@ const FinlyChaosToClarity = ({ isDark }) => {
         ref={containerRef}
         onMouseMove={(e) => !fullReveal && updatePos(e.clientX, e.clientY)}
         onMouseEnter={(e) => !fullReveal && updatePos(e.clientX, e.clientY)}
-        onMouseLeave={() => setLens((l) => ({ ...l, active: false }))}
+        onMouseLeave={() => {
+          pointerRef.current.active = false;
+          setIsInteracting(false);
+        }}
         onTouchStart={(e) => {
           if (!fullReveal && e.touches[0]) updatePos(e.touches[0].clientX, e.touches[0].clientY);
         }}
         onTouchMove={(e) => {
           if (!fullReveal && e.touches[0]) updatePos(e.touches[0].clientX, e.touches[0].clientY);
         }}
-        className="relative rounded-[2.2rem] border border-cyan-400/30 overflow-hidden min-h-[380px] sm:min-h-[410px] select-none bg-[#040E17] shadow-2xl cursor-crosshair touch-pan-y"
+        onTouchEnd={() => {
+          pointerRef.current.active = false;
+          setIsInteracting(false);
+        }}
+        className="relative rounded-[2.2rem] border border-cyan-400/30 overflow-hidden min-h-[380px] sm:min-h-[410px] select-none bg-[#040E17] shadow-2xl cursor-grab active:cursor-grabbing touch-pan-y"
       >
         {/* Bottom Layer: Dense Scattered Financial Chaos */}
         <div className="p-5 sm:p-9 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 opacity-95">
@@ -4887,14 +4986,17 @@ const FinlyChaosToClarity = ({ isDark }) => {
           ))}
         </div>
 
-        {/* Top Revealed Layer: Serene Organized FINLY Dashboard */}
+        {/* Top Revealed Layer: Serene Organized FINLY Dashboard (Organic Flowing Clip) */}
         <div
-          style={{
-            clipPath: fullReveal
-              ? 'circle(150% at 50% 50%)'
-              : `circle(${lensRadius}px at ${lens.x}% ${lens.y}%)`,
-            transition: fullReveal ? 'clip-path 560ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none'
-          }}
+          ref={revealLayerRef}
+          style={
+            fullReveal
+              ? {
+                  clipPath: 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)',
+                  transition: 'clip-path 560ms cubic-bezier(0.22, 1, 0.36, 1)'
+                }
+              : { willChange: 'clip-path' }
+          }
           className="absolute inset-0 bg-gradient-to-br from-[#062C3E] via-[#041D2A] to-[#021119] p-6 sm:p-10 flex flex-col justify-between text-white pointer-events-none"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -4936,23 +5038,41 @@ const FinlyChaosToClarity = ({ isDark }) => {
           </div>
         </div>
 
-        {/* Visible Glowing Cyan-to-Gold Optical Lens Ring */}
+        {/* Organic Glowing Cyan-to-Gold Liquid Blob Outline */}
         {!fullReveal && (
-          <div
-            aria-hidden="true"
-            style={{
-              left: `${lens.x}%`,
-              top: `${lens.y}%`,
-              width: `${lensRadius * 2}px`,
-              height: `${lensRadius * 2}px`,
-              transform: 'translate(-50%, -50%)'
-            }}
-            className="pointer-events-none absolute rounded-full border-2 border-cyan-300/80 shadow-[0_0_32px_rgba(0,212,255,0.45),inset_0_0_24px_rgba(255,184,0,0.22)] transition-[width,height] duration-200"
-          >
-            <span className="absolute -top-3 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-[#041D2A]/95 border border-cyan-400/60 text-[9px] font-mono font-bold text-cyan-200 whitespace-nowrap shadow">
-              {lens.active ? 'CLARITY LENS' : 'HOVER / DRAG'}
+          <>
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 w-full h-full"
+            >
+              <defs>
+                <linearGradient id="finlyBlobStroke" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#22D3EE" />
+                  <stop offset="55%" stopColor="#67E8F9" />
+                  <stop offset="100%" stopColor="#FFB800" />
+                </linearGradient>
+              </defs>
+              <polygon
+                ref={blobPathRef}
+                points=""
+                fill="none"
+                stroke="url(#finlyBlobStroke)"
+                strokeWidth="0.65"
+                strokeLinejoin="round"
+                style={{ filter: 'drop-shadow(0 0 6px rgba(0,212,255,0.75))' }}
+              />
+            </svg>
+            <span
+              ref={badgeRef}
+              aria-hidden="true"
+              style={{ transform: 'translate(-50%, -50%)' }}
+              className="pointer-events-none absolute px-2.5 py-0.5 rounded-full bg-[#041D2A]/95 border border-cyan-400/60 text-[9px] font-mono font-bold text-cyan-200 whitespace-nowrap shadow"
+            >
+              {isInteracting ? 'CLARITY LENS' : 'FLOWING · DRAG ME'}
             </span>
-          </div>
+          </>
         )}
       </div>
     </section>
@@ -4965,10 +5085,11 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
   const carouselRef = useRef(null);
   const slideRefs = useRef([]);
   const isProgrammaticScrollRef = useRef(false);
+  const cancelScrollAnimRef = useRef(null);
 
   const [currency, setCurrency] = useState('INR');
   const [phoneTheme, setPhoneTheme] = useState('dark');
-  const [phoneTab, setPhoneTab] = useState('home'); // 'home' | 'txns' | 'add' | 'analytics' | 'accounts' | 'budgets' | 'categories' | 'export'
+  const [phoneTab, setPhoneTab] = useState('home');
   const [txns, setTxns] = useState(FINLY_INITIAL_TXNS);
   const [searchQ, setSearchQ] = useState('');
   const [txnFilter, setTxnFilter] = useState('all');
@@ -4994,14 +5115,13 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
   const [spotlightIdx, setSpotlightIdx] = useState(0);
   const [openFaq, setOpenFaq] = useState(0);
 
-  // Live Account Balances & Totals calculated from transactions
   const accountBalances = useMemo(() => {
     const map = {};
     FINLY_ACCOUNT_META.forEach((a) => {
       map[a.name] = a.base;
     });
     txns.forEach((t) => {
-      if (t.id.startsWith('t-')) return; // initial seed already reflected in base
+      if (t.id.startsWith('t-')) return;
       if (t.type === 'expense') {
         map[t.account] = (map[t.account] ?? 0) - t.amount;
       } else if (t.type === 'income') {
@@ -5021,7 +5141,6 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
     return { spent, earned, net: earned - spent, netWorth };
   }, [txns, accountBalances]);
 
-  // Live Spending by Category Breakdown for Analytics Donut & Proactive Insights
   const categoryBreakdown = useMemo(() => {
     const byCat = {};
     txns
@@ -5138,12 +5257,17 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
     const track = carouselRef.current;
     const slide = slideRefs.current[wrapped];
     if (track && slide) {
+      if (cancelScrollAnimRef.current) cancelScrollAnimRef.current();
       isProgrammaticScrollRef.current = true;
-      track.scrollTo({ left: Math.max(0, slide.offsetLeft - (track.clientWidth - slide.clientWidth) / 2), behavior: 'smooth' });
-      window.setTimeout(() => {
+      const targetLeft = Math.max(0, slide.offsetLeft - (track.clientWidth - slide.clientWidth) / 2);
+      cancelScrollAnimRef.current = animateHorizontalScroll(track, targetLeft, 480, () => {
         isProgrammaticScrollRef.current = false;
-      }, 440);
+      });
     }
+  }, []);
+
+  useEffect(() => () => {
+    if (cancelScrollAnimRef.current) cancelScrollAnimRef.current();
   }, []);
 
   const handleCarouselScroll = useCallback(() => {
@@ -5194,36 +5318,20 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
 
   return (
     <>
-      {/* Continuous Hero-to-Footer Living Dual-Tone Cashflow Ribbons (Teal ₹ + Gold $) */}
       <FinlyCashflowRibbonsCanvas isDark={isDark} />
 
       <main className="relative z-10 pt-24 sm:pt-28 pb-16 overflow-x-clip">
         {/* 1. CLEAN FINLY HERO */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-16 sm:pb-20 space-y-8">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <button
-              onClick={() => onNavigate('home')}
-              className={`inline-flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-xl border backdrop-blur-md transition-colors ${
-                isDark ? 'bg-[#071524]/85 border-white/15 hover:border-cyan-400/50 text-slate-200' : 'bg-white/90 border-slate-200 text-slate-800'
-              }`}
-            >
-              <ArrowLeft className="w-3.5 h-3.5" /> Back to Lakebird Studio
-            </button>
-            <span className="font-mono text-[10.5px] sm:text-[11px] font-bold uppercase tracking-widest text-cyan-400">
-              01 · PRODUCT COLLECTION · FINLY
-            </span>
-          </div>
-
           <div className="max-w-3xl space-y-6">
-            <div className="flex items-start sm:items-center gap-4 min-w-0">
+            <div className="flex items-center gap-4 min-w-0">
               <FinlyOriginalLogo size={62} className="rounded-2xl shadow-xl shadow-cyan-950/50" />
-              <div className="space-y-1.5 min-w-0">
-                <div className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono font-bold tracking-wider uppercase bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 backdrop-blur-md max-w-full">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span>LIVE ON GOOGLE PLAY · 100% AD-FREE · OFFLINE-FIRST</span>
+              <div className="min-w-0">
+                <div className="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight">
+                  FINLY
                 </div>
-                <div className={`text-xs font-semibold ${pageMuted}`}>
-                  FINLY: Daily Expense Manager by Lakebird Software
+                <div className={`text-sm font-normal leading-snug mt-0.5 ${pageMuted}`}>
+                  Daily Expense Manager
                 </div>
               </div>
             </div>
@@ -5255,7 +5363,7 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
           </div>
         </section>
 
-        {/* 2. INTERACTIVE PLAYGROUND (PC: PHONE LEFT, SANDBOX RIGHT / MOBILE: SANDBOX TOP, CENTERED PHONE) */}
+        {/* 2. INTERACTIVE PLAYGROUND */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
             {/* Quick-Log Sandbox */}
@@ -5296,7 +5404,6 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                   ))}
                 </div>
 
-                {/* Quick Jump Shortcuts to Every Restored Screen */}
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {[
                     ['home', 'Home'],
@@ -5366,9 +5473,7 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                     <span>5G · 87%</span>
                   </div>
 
-                  {/* Scrollable Phone Viewport */}
                   <div className={`finly-no-scrollbar h-[545px] overflow-y-auto px-3.5 pt-3 pb-24 rounded-b-[2rem] ${pDark ? 'bg-[#031924] text-white' : 'bg-[#EDF5F9] text-slate-900'}`}>
-                    {/* Sub-Nav Bar when inside More Tools (Accounts / Budgets / Categories / Export) */}
                     {isMoreSection && (
                       <div className="grid grid-cols-4 gap-1 mb-3 p-1 rounded-xl bg-[#042434]/80 text-[9.5px] font-bold text-slate-300">
                         {[
@@ -5427,7 +5532,6 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                           <Landmark className="w-6 h-6 text-cyan-400" />
                         </button>
 
-                        {/* Proactive Spending Insights Card */}
                         <div className={`rounded-2xl p-3 space-y-1.5 ${pDark ? 'bg-amber-500/10 border border-amber-400/25' : 'bg-amber-50 border border-amber-200'}`}>
                           <div className="flex items-center gap-1.5 text-[10.5px] font-extrabold text-amber-400">
                             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
@@ -5440,7 +5544,6 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                           </div>
                         </div>
 
-                        {/* Recent Transactions Preview */}
                         <div className="space-y-2">
                           <div className="flex items-center justify-between text-xs font-bold">
                             <span>Recent Transactions</span>
@@ -5476,7 +5579,6 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                           <span className="text-[10px] font-bold text-cyan-400">Dec 2026</span>
                         </div>
 
-                        {/* Monthly Spent / Earned / Balance Strip */}
                         <div className="grid grid-cols-3 gap-1.5 text-center">
                           <div className={`rounded-xl py-2 px-1 ${pCard}`}>
                             <div className="text-[9px] font-bold text-amber-400">SPENT</div>
@@ -5518,7 +5620,7 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
 
                         <div className="space-y-2">
                           {txns
-                            .filter((t) => (txnFilter === 'all' || t.type === txnFilter))
+                            .filter((t) => txnFilter === 'all' || t.type === txnFilter)
                             .filter((t) => !searchQ || t.category.toLowerCase().includes(searchQ.toLowerCase()) || t.note.toLowerCase().includes(searchQ.toLowerCase()) || String(t.amount).includes(searchQ))
                             .map((t) => (
                               <div key={t.id} className={`rounded-xl p-2.5 flex items-center justify-between gap-2 ${pCard}`}>
@@ -5551,12 +5653,11 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                       </div>
                     )}
 
-                    {/* TAB 3: 3-SECOND QUICK ADD (+ FAB) */}
+                    {/* TAB 3: 3-SECOND QUICK ADD */}
                     {phoneTab === 'add' && (
                       <form onSubmit={handleSaveForm} className="space-y-3">
                         <div className="text-base font-extrabold">3-Second Quick Add</div>
 
-                        {/* Expense / Income / Transfer 3-Way Switcher */}
                         <div className={`grid grid-cols-3 gap-1 p-1 rounded-xl text-[11px] font-bold ${pCard}`}>
                           {['expense', 'income', 'transfer'].map((tp) => (
                             <button
@@ -5584,7 +5685,6 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                           ))}
                         </div>
 
-                        {/* Amount Field */}
                         <div className={`rounded-xl px-3 py-2 flex items-center gap-2 ${pCard}`}>
                           <span className="text-base font-black text-cyan-400">{FINLY_CURRENCIES[currency].symbol}</span>
                           <input
@@ -5596,7 +5696,6 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                           />
                         </div>
 
-                        {/* Account Picker */}
                         <div className="space-y-1.5">
                           <div className="text-[10px] font-bold uppercase tracking-wider opacity-70">
                             {addForm.type === 'transfer' ? 'From Account' : 'Account'}
@@ -5640,7 +5739,6 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                           )}
                         </div>
 
-                        {/* Category Tiles Grid */}
                         {addForm.type !== 'transfer' && (
                           <div className="space-y-1.5">
                             <div className="text-[10px] font-bold uppercase tracking-wider opacity-70">Category</div>
@@ -5664,7 +5762,6 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                           </div>
                         )}
 
-                        {/* Emoji Tag Chips */}
                         <div className="space-y-1.5">
                           <div className="text-[10px] font-bold uppercase tracking-wider opacity-70">Tags</div>
                           <div className="flex flex-wrap gap-1.5">
@@ -5703,7 +5800,7 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                       </form>
                     )}
 
-                    {/* TAB 4: VISUAL ANALYTICS (DAILY BARS + INTERACTIVE DONUT) */}
+                    {/* TAB 4: VISUAL ANALYTICS */}
                     {phoneTab === 'analytics' && (
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
@@ -5724,7 +5821,6 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                           ))}
                         </div>
 
-                        {/* Daily Cash Flow Bar Chart */}
                         <div className={`rounded-2xl p-3.5 space-y-2.5 ${pCard}`}>
                           <div className="flex items-center justify-between text-[10.5px] font-bold">
                             <span>Cash Flow Bars</span>
@@ -5745,7 +5841,6 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                           </div>
                         </div>
 
-                        {/* Interactive Spending by Category Donut */}
                         <div className={`rounded-2xl p-3.5 space-y-3 ${pCard}`}>
                           <div className="text-[10.5px] font-bold">Spending by Category</div>
                           <div className="relative w-32 h-32 mx-auto flex items-center justify-center">
@@ -6029,7 +6124,7 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setPhoneTab(isMoreSection ? 'accounts' : 'accounts')}
+                      onClick={() => setPhoneTab('accounts')}
                       className={`flex flex-col items-center gap-0.5 py-1 rounded-xl ${isMoreSection ? 'text-amber-300' : 'opacity-70'}`}
                     >
                       <Grid className="w-4 h-4" />
@@ -6042,7 +6137,7 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
           </div>
         </section>
 
-        {/* 3. SMOOTH 9-SCREEN INTERFACE SHOWCASE (ALL 9 CARDS UNIQUE + LIVE SIMULATOR JUMP) */}
+        {/* 3. SMOOTH 9-SCREEN INTERFACE SHOWCASE */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
             <div className="space-y-2">
@@ -6096,7 +6191,7 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                 <div
                   ref={carouselRef}
                   onScroll={handleCarouselScroll}
-                  className="finly-no-scrollbar flex items-center gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth py-3 px-4"
+                  className="finly-no-scrollbar flex items-center gap-4 overflow-x-auto py-4 px-6"
                 >
                   {FINLY_SPOTLIGHT_SCREENS.map((sc, idx) => (
                     <button
@@ -6104,8 +6199,10 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                       type="button"
                       ref={(el) => { slideRefs.current[idx] = el; }}
                       onClick={() => scrollSpotlight(idx)}
-                      className={`snap-center shrink-0 rounded-[2rem] p-1.5 border transition-all duration-300 ${
-                        spotlightIdx === idx ? 'w-[232px] h-[360px] border-cyan-400 scale-100 opacity-100 shadow-xl shadow-cyan-500/20' : 'w-[208px] h-[330px] border-white/15 opacity-60'
+                      className={`shrink-0 w-[224px] h-[356px] rounded-[2rem] p-1.5 border transition-all duration-500 ease-out will-change-transform ${
+                        spotlightIdx === idx
+                          ? 'border-cyan-400 scale-100 opacity-100 shadow-xl shadow-cyan-500/20'
+                          : 'border-white/15 scale-[0.88] opacity-55 hover:opacity-80'
                       }`}
                     >
                       <div className="w-full h-full rounded-[1.6rem] overflow-hidden">
@@ -6119,10 +6216,10 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
           </div>
         </section>
 
-        {/* 4. UPGRADED CHAOS TO CLARITY OPTICAL LENS */}
+        {/* 4. ORGANIC FLOWING & DRAGGABLE CHAOS TO CLARITY LENS */}
         <FinlyChaosToClarity isDark={isDark} />
 
-        {/* 5. FAQ & NEXT APP HANDOFF */}
+        {/* 5. FAQ, DOWNLOAD CTA & NEXT APP HANDOFF */}
         <section className="max-w-4xl mx-auto px-4 sm:px-6 py-12 space-y-10">
           <div className="space-y-3">
             <h2 className="text-2xl sm:text-3xl font-extrabold text-center mb-6">Frequently Asked Questions</h2>
@@ -6135,6 +6232,34 @@ const FinlyDedicatedPage = ({ isDark, onNavigate }) => {
                 {openFaq === idx && <div className={`px-5 pb-5 text-xs sm:text-sm leading-relaxed ${pageMuted}`}>{f.a}</div>}
               </div>
             ))}
+          </div>
+
+          {/* Download FINLY Big Gradient CTA Card */}
+          <div
+            className={`relative rounded-[2.2rem] p-8 sm:p-11 border overflow-hidden text-center space-y-5 shadow-2xl ${
+              isDark
+                ? 'bg-gradient-to-br from-cyan-500/25 via-[#072638]/95 to-amber-500/25 border-cyan-400/35 shadow-cyan-950/50'
+                : 'bg-gradient-to-br from-cyan-100 via-sky-50 to-amber-100 border-cyan-300/70 shadow-cyan-900/10'
+            }`}
+          >
+            <div
+              className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full blur-3xl opacity-30"
+              style={{ background: 'radial-gradient(circle, #00D4FF, #FFB800, transparent 70%)' }}
+            />
+            <div className="relative z-10 flex flex-col items-center space-y-4">
+              <FinlyOriginalLogo size={62} className="rounded-2xl shadow-xl shadow-cyan-950/50" />
+              <div className="space-y-2 max-w-xl">
+                <h3 className="text-2xl sm:text-4xl font-black tracking-tight">
+                  Download FINLY: Daily Expense Manager
+                </h3>
+                <p className={`text-xs sm:text-sm leading-relaxed ${pageMuted}`}>
+                  100% ad-free, offline-first personal finance tracker with multi-account wallets, smart budgets, and instant PDF, CSV &amp; JSON backups.
+                </p>
+              </div>
+              <div className="pt-1">
+                <GooglePlayBadge href={finlyApp.playStoreUrl} />
+              </div>
+            </div>
           </div>
 
           <button
@@ -6267,7 +6392,7 @@ const FILTRA_FAQS = [
 // - Seamless peak-reversal swapping so Problem i always wipes into Solution i
 // ============================================================================
 
-const FiltraPendulumHero = ({ isDark, onNavigate }) => {
+const FiltraPendulumHero = ({ isDark }) => {
   const stageRef = useRef(null);
   const textBoxRef = useRef(null);
   const leftTextRef = useRef(null);
@@ -6276,22 +6401,18 @@ const FiltraPendulumHero = ({ isDark, onNavigate }) => {
   const lineGlowRightRef = useRef(null);
   const lineCoreRef = useRef(null);
   const bobWrapRef = useRef(null);
-  const pillContainerRef = useRef(null);
-  const pillRefs = useRef([]);
 
   const [leftIdx, setLeftIdx] = useState(0);
   const [rightIdx, setRightIdx] = useState(0);
-  const [activePillIdx, setActivePillIdx] = useState(0);
+  const [activePairIdx, setActivePairIdx] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [manualSwitching, setManualSwitching] = useState(false);
-  const [pillSlider, setPillSlider] = useState({ x: 0, y: 0, w: 0, h: 0, ready: false });
 
   const stateRef = useRef({
-    phase: Math.PI * 0.5, // starts at far-right peak (+maxAngle): 100% Left-Purple visible
+    phase: Math.PI * 0.5 + 0.001,
     paused: false,
     dragging: false,
     manualAngle: 0,
-    prevSin: 1,
+    lastHalfCycle: 0,
     pairIdx: 0,
     leftIdx: 0,
     rightIdx: 0,
@@ -6302,41 +6423,6 @@ const FiltraPendulumHero = ({ isDark, onNavigate }) => {
   useEffect(() => {
     stateRef.current.paused = paused;
   }, [paused]);
-
-  // Measure active capsule pill so the sliding gradient highlight glides smoothly between buttons
-  const syncPillSlider = useCallback((idx) => {
-    const btn = pillRefs.current[idx];
-    if (!btn) return;
-    setPillSlider({
-      x: btn.offsetLeft,
-      y: btn.offsetTop,
-      w: btn.offsetWidth,
-      h: btn.offsetHeight,
-      ready: true
-    });
-  }, []);
-
-  useEffect(() => {
-    syncPillSlider(activePillIdx);
-    const onResize = () => syncPillSlider(activePillIdx);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [activePillIdx, syncPillSlider]);
-
-  // Smooth manual switch without teleporting the swinging bell
-  const jumpToPair = useCallback((idx) => {
-    if (idx === stateRef.current.pairIdx) return;
-    setActivePillIdx(idx);
-    setManualSwitching(true);
-    window.setTimeout(() => {
-      stateRef.current.pairIdx = idx;
-      stateRef.current.leftIdx = idx;
-      stateRef.current.rightIdx = idx;
-      setLeftIdx(idx);
-      setRightIdx(idx);
-      setManualSwitching(false);
-    }, 150);
-  }, []);
 
   useEffect(() => {
     let rafId = 0;
@@ -6365,8 +6451,6 @@ const FiltraPendulumHero = ({ isDark, onNavigate }) => {
       const relLeftX = textRect.left - stageRect.left;
       const tWidth = Math.max(1, textRect.width);
 
-      // Mobile keeps exact working geometry; PC anchors pivot higher behind the header
-      // so the thread glides behind the header and wipes 100% of the headline edge-to-edge
       const pivotX = sw * 0.5;
       const pivotY = isMobile ? 8 : -Math.round(sh * 0.56);
       const armLen = isMobile
@@ -6390,34 +6474,30 @@ const FiltraPendulumHero = ({ isDark, onNavigate }) => {
         theta = st.manualAngle;
       } else {
         if (!st.paused) {
-          // ~4.6 seconds per full round-trip sweep (calm, unhurried harmonic rhythm)
           st.phase += dt * 1.36;
-          const curSin = Math.sin(st.phase);
 
-          // Detect far-left peak (turning from -1 back toward +1): Left-Purple text is 100% hidden -> advance Left to next pair
-          if (st.prevSin <= -0.992 && curSin > st.prevSin) {
-            const nextPair = (st.pairIdx + 1) % FILTRA_PENDULUM_PAIRS.length;
-            st.pairIdx = nextPair;
-            st.leftIdx = nextPair;
-            setLeftIdx(nextPair);
-            setActivePillIdx(nextPair);
+          const halfCycle = Math.floor((st.phase - Math.PI * 0.5) / Math.PI);
+          if (halfCycle > st.lastHalfCycle) {
+            st.lastHalfCycle = halfCycle;
+            if (halfCycle % 2 === 1) {
+              const nextPair = (st.pairIdx + 1) % FILTRA_PENDULUM_PAIRS.length;
+              st.pairIdx = nextPair;
+              st.leftIdx = nextPair;
+              setLeftIdx(nextPair);
+              setActivePairIdx(nextPair);
+            } else {
+              st.rightIdx = st.pairIdx;
+              setRightIdx(st.pairIdx);
+              setActivePairIdx(st.pairIdx);
+            }
           }
-          // Detect far-right peak (turning from +1 back toward -1): Right-Amber text is 100% hidden -> sync Right to current pair
-          if (st.prevSin >= 0.992 && curSin < st.prevSin) {
-            st.rightIdx = st.pairIdx;
-            setRightIdx(st.pairIdx);
-            setActivePillIdx(st.pairIdx);
-          }
-          st.prevSin = curSin;
         }
         theta = Math.sin(st.phase) * maxAngle;
       }
 
-      // Hook connection point (exact center of the round top eyelet of FiltraOriginalLogo)
       const hookX = pivotX + Math.sin(theta) * armLen;
       const hookY = pivotY + Math.cos(theta) * armLen;
 
-      // Update visible dual-luminous wiper thread lines
       if (lineGlowLeftRef.current) {
         lineGlowLeftRef.current.setAttribute('x1', String(pivotX - 1.5));
         lineGlowLeftRef.current.setAttribute('y1', String(pivotY));
@@ -6437,13 +6517,11 @@ const FiltraPendulumHero = ({ isDark, onNavigate }) => {
         lineCoreRef.current.setAttribute('y2', String(hookY));
       }
 
-      // Position bare FiltraOriginalLogo hanging from exact center of its round hook (50%, 22% of logo SVG)
       if (bobWrapRef.current) {
         const deg = (-theta * 180) / Math.PI;
         bobWrapRef.current.style.transform = `translate3d(${hookX}px, ${hookY}px, 0) rotate(${deg}deg)`;
       }
 
-      // Compute exact angled wiper intersection across the Typography container (strictly clamped 0..100%)
       const tanTheta = Math.tan(theta);
       const xAtTop = pivotX + (relTopY - pivotY) * tanTheta;
       const xAtBot = pivotX + (relBotY - pivotY) * tanTheta;
@@ -6489,14 +6567,15 @@ const FiltraPendulumHero = ({ isDark, onNavigate }) => {
   const handleDragEnd = () => {
     if (!stateRef.current.dragging) return;
     const ratio = Math.max(-1, Math.min(1, stateRef.current.manualAngle / Math.max(0.3, stateRef.current.maxAngle)));
-    stateRef.current.phase = Math.asin(ratio);
-    stateRef.current.prevSin = ratio;
+    const nextPhase = Math.asin(ratio) + Math.PI * 2;
+    stateRef.current.phase = nextPhase;
+    stateRef.current.lastHalfCycle = Math.floor((nextPhase - Math.PI * 0.5) / Math.PI);
     stateRef.current.dragging = false;
   };
 
   const leftPair = FILTRA_PENDULUM_PAIRS[leftIdx];
   const rightPair = FILTRA_PENDULUM_PAIRS[rightIdx];
-  const activePair = FILTRA_PENDULUM_PAIRS[activePillIdx];
+  const activePair = FILTRA_PENDULUM_PAIRS[activePairIdx];
   const logoSize = 96;
 
   return (
@@ -6513,7 +6592,6 @@ const FiltraPendulumHero = ({ isDark, onNavigate }) => {
       onTouchEnd={handleDragEnd}
       className="relative -mt-24 sm:-mt-28 pt-24 sm:pt-28 min-h-[590px] sm:min-h-[670px] flex flex-col justify-between overflow-x-clip select-none"
     >
-      {/* Static Left-Purple & Right-Amber Subtle Atmospheric Mist (Zero Flashing) */}
       <div
         className="pointer-events-none absolute inset-0 -z-10"
         style={{
@@ -6523,50 +6601,12 @@ const FiltraPendulumHero = ({ isDark, onNavigate }) => {
         }}
       />
 
-      {/* Full-Stage SVG Wiper Thread Emerging Directly Behind the Floating Glass Header (z-20 < header z-50) */}
-      <svg
-        className="pointer-events-none absolute inset-0 w-full h-full z-20"
-        aria-hidden="true"
-      >
-        {/* Left Purple Edge Glow */}
-        <line
-          ref={lineGlowLeftRef}
-          x1="50%"
-          y1="8"
-          x2="50%"
-          y2="360"
-          stroke="#818CF8"
-          strokeOpacity={isDark ? '0.65' : '0.55'}
-          strokeWidth="2.4"
-          strokeLinecap="round"
-        />
-        {/* Right Amber-Orange Edge Glow */}
-        <line
-          ref={lineGlowRightRef}
-          x1="50%"
-          y1="8"
-          x2="50%"
-          y2="360"
-          stroke="#F59E0B"
-          strokeOpacity={isDark ? '0.68' : '0.55'}
-          strokeWidth="2.4"
-          strokeLinecap="round"
-        />
-        {/* Razor-Sharp Luminous White Filament Core */}
-        <line
-          ref={lineCoreRef}
-          x1="50%"
-          y1="8"
-          x2="50%"
-          y2="360"
-          stroke={isDark ? '#F8FAFC' : '#1E1B4B'}
-          strokeOpacity={isDark ? '0.92' : '0.85'}
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
+      <svg className="pointer-events-none absolute inset-0 w-full h-full z-20" aria-hidden="true">
+        <line ref={lineGlowLeftRef} x1="50%" y1="8" x2="50%" y2="360" stroke="#818CF8" strokeOpacity={isDark ? '0.65' : '0.55'} strokeWidth="2.4" strokeLinecap="round" />
+        <line ref={lineGlowRightRef} x1="50%" y1="8" x2="50%" y2="360" stroke="#F59E0B" strokeOpacity={isDark ? '0.68' : '0.55'} strokeWidth="2.4" strokeLinecap="round" />
+        <line ref={lineCoreRef} x1="50%" y1="8" x2="50%" y2="360" stroke={isDark ? '#F8FAFC' : '#1E1B4B'} strokeOpacity={isDark ? '0.92' : '0.85'} strokeWidth="1.5" strokeLinecap="round" />
       </svg>
 
-      {/* Bare Transparent Filtra Split Bell-Brain Hanging Exactly From Center of Top Round Hook */}
       <div
         ref={bobWrapRef}
         onMouseDown={(e) => handleDragStart(e.clientX, e.clientY)}
@@ -6582,55 +6622,18 @@ const FiltraPendulumHero = ({ isDark, onNavigate }) => {
         }}
         className="cursor-grab active:cursor-grabbing"
       >
-        {/* Luminous Tiny Clasp Ring Centered Inside the Round Bell Hook */}
         <span
           className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full bg-white shadow-[0_0_12px_rgba(251,191,36,0.9)] border border-indigo-400"
           style={{ left: 0, top: 0 }}
         />
-        {/* Offset logo so SVG hook center (50%, 22%) lands directly on (0, 0) */}
-        <div
-          style={{
-            transform: `translate(-50%, -22%)`
-          }}
-          className="drop-shadow-[0_18px_36px_rgba(0,0,0,0.55)]"
-        >
+        <div style={{ transform: 'translate(-50%, -22%)' }} className="drop-shadow-[0_18px_36px_rgba(0,0,0,0.55)]">
           <FiltraOriginalLogo size={logoSize} />
         </div>
       </div>
 
-      {/* Top Navigation Row (Sits Cleanly Below Header) */}
-      <div className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-4 flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => onNavigate('home')}
-          className={`inline-flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-xl border transition-colors ${
-            isDark
-              ? 'bg-[#090E1C]/85 border-white/15 hover:border-indigo-400/60 text-slate-200'
-              : 'bg-white/90 border-slate-200 hover:border-indigo-500 text-slate-800'
-          }`}
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to Lakebird Studio
-        </button>
-
-        <span className="font-mono text-[10.5px] sm:text-[11px] font-bold uppercase tracking-widest bg-gradient-to-r from-indigo-400 to-amber-400 bg-clip-text text-transparent">
-          03 · PRODUCT COLLECTION · FILTRA
-        </span>
-      </div>
-
-      {/* Center Bold Pendulum Typography Wipe Zone */}
-      <div className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-6 my-auto py-10 sm:py-14 flex flex-col items-center justify-center">
-        <div
-          ref={textBoxRef}
-          className={`relative w-full max-w-5xl min-h-[155px] sm:min-h-[210px] flex items-center justify-center text-center transition-opacity duration-200 ${
-            manualSwitching ? 'opacity-0' : 'opacity-100'
-          }`}
-        >
-          {/* LEFT-OF-THREAD LAYER — BELL PURPLE (Incoming Notification / Noise) */}
-          <div
-            ref={leftTextRef}
-            className="absolute inset-0 flex flex-col items-center justify-center px-2"
-            style={{ willChange: 'clip-path' }}
-          >
+      <div className="relative z-10 max-w-6xl w-full mx-auto px-4 sm:px-6 my-auto py-12 sm:py-16 flex flex-col items-center justify-center">
+        <div ref={textBoxRef} className="relative w-full max-w-5xl min-h-[155px] sm:min-h-[210px] flex items-center justify-center text-center">
+          <div ref={leftTextRef} className="absolute inset-0 flex flex-col items-center justify-center px-2" style={{ willChange: 'clip-path' }}>
             <span className="font-mono text-[10px] sm:text-xs font-bold uppercase tracking-[0.26em] text-indigo-400 mb-3">
               INCOMING ALERT · PURPLE BELL
             </span>
@@ -6639,86 +6642,34 @@ const FiltraPendulumHero = ({ isDark, onNavigate }) => {
             </h1>
           </div>
 
-          {/* RIGHT-OF-THREAD LAYER — BRAIN AMBER-ORANGE (Filtra Intelligence / Action) */}
-          <div
-            ref={rightTextRef}
-            className="absolute inset-0 flex flex-col items-center justify-center px-2"
-            style={{ willChange: 'clip-path' }}
-          >
+          <div ref={rightTextRef} className="absolute inset-0 flex flex-col items-center justify-center px-2" style={{ willChange: 'clip-path' }}>
             <span className="font-mono text-[10px] sm:text-xs font-bold uppercase tracking-[0.26em] text-amber-400 mb-3">
               FILTRA INTELLIGENCE · AMBER BRAIN
             </span>
-            <div
-              aria-hidden="true"
-              className="text-4xl sm:text-7xl lg:text-[5.5rem] font-black tracking-[-0.04em] leading-[0.98] uppercase bg-gradient-to-r from-amber-200 via-amber-400 to-orange-500 bg-clip-text text-transparent"
-            >
+            <div aria-hidden="true" className="text-4xl sm:text-7xl lg:text-[5.5rem] font-black tracking-[-0.04em] leading-[0.98] uppercase bg-gradient-to-r from-amber-200 via-amber-400 to-orange-500 bg-clip-text text-transparent">
               {rightPair.right}
             </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom Interactive Scenario Selector Pills + Subtle Meta Bar */}
-      <div className="relative z-30 max-w-6xl w-full mx-auto px-4 sm:px-6 pb-8 space-y-3">
-        <div className="text-center font-mono text-[11px] font-bold tracking-wider uppercase text-slate-400 transition-opacity duration-300">
+      {/* Bottom Oscillating Status Line + Centered Pause/Resume Control */}
+      <div className="relative z-30 max-w-6xl w-full mx-auto px-4 sm:px-6 pb-8 space-y-3.5 text-center">
+        <div className="font-mono text-[11px] font-bold tracking-wider uppercase text-slate-400 transition-opacity duration-300">
           <span className="text-indigo-400">{activePair.left}</span>{' '}
           <span className="mx-1.5 opacity-50">→</span>{' '}
           <span className="text-amber-400">{activePair.right}</span>{' '}
-          <span className="hidden sm:inline opacity-65">· {activePair.meta}</span>
+          <span className="opacity-75">· {activePair.meta}</span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2.5">
-          {/* Smooth Gliding Capsule Track for the 5 Scenario Buttons */}
-          <div
-            ref={pillContainerRef}
-            className={`relative inline-flex flex-wrap items-center justify-center gap-1 p-1.5 rounded-full border backdrop-blur-md ${
-              isDark
-                ? 'bg-[#090F1E]/85 border-white/15 shadow-lg shadow-black/30'
-                : 'bg-white/90 border-slate-200 shadow-sm'
-            }`}
-          >
-            {/* Sliding Luminous Gradient Indicator */}
-            <span
-              aria-hidden="true"
-              style={{
-                transform: `translate3d(${pillSlider.x}px, ${pillSlider.y}px, 0)`,
-                width: `${pillSlider.w}px`,
-                height: `${pillSlider.h}px`,
-                opacity: pillSlider.ready ? 1 : 0,
-                transition:
-                  'transform 540ms cubic-bezier(0.22, 1, 0.36, 1), width 540ms cubic-bezier(0.22, 1, 0.36, 1), height 540ms cubic-bezier(0.22, 1, 0.36, 1), opacity 250ms ease'
-              }}
-              className="pointer-events-none absolute top-0 left-0 rounded-full bg-gradient-to-r from-indigo-500 via-violet-500 to-amber-500 shadow-lg shadow-indigo-500/25"
-            />
-
-            {FILTRA_PENDULUM_PAIRS.map((p, idx) => (
-              <button
-                key={p.id}
-                ref={(el) => {
-                  pillRefs.current[idx] = el;
-                }}
-                type="button"
-                onClick={() => jumpToPair(idx)}
-                className={`relative z-10 px-3.5 py-1.5 rounded-full text-[11px] font-mono font-bold transition-colors duration-300 ${
-                  activePillIdx === idx
-                    ? 'text-slate-950'
-                    : isDark
-                    ? 'text-slate-300 hover:text-white'
-                    : 'text-slate-700 hover:text-slate-950'
-                }`}
-              >
-                {p.short}
-              </button>
-            ))}
-          </div>
-
+        <div className="flex items-center justify-center">
           <button
             type="button"
             onClick={() => setPaused((v) => !v)}
-            className={`px-3.5 py-2 rounded-full text-[11px] font-mono font-bold border transition-colors ${
+            className={`px-4 py-2 rounded-full text-[11px] font-mono font-bold border transition-colors ${
               isDark
-                ? 'bg-white/5 border-white/15 text-slate-300 hover:border-amber-400/60'
-                : 'bg-slate-100 border-slate-200 text-slate-700'
+                ? 'bg-[#090F1E]/85 border-white/15 text-slate-300 hover:border-amber-400/60'
+                : 'bg-white/90 border-slate-200 text-slate-700 hover:border-indigo-400'
             }`}
           >
             {paused ? '▶ Resume Swing' : '❚❚ Pause'}
@@ -6730,6 +6681,7 @@ const FiltraPendulumHero = ({ isDark, onNavigate }) => {
 };
 
 const FiltraDedicatedPage = ({ isDark, onNavigate }) => {
+  const filtraApp = APPS_REGISTRY.find((a) => a.slug === 'filtra') || APPS_REGISTRY[2];
   const phoneRef = useRef(null);
   const playgroundRef = useRef(null);
 
@@ -6977,7 +6929,7 @@ const FiltraDedicatedPage = ({ isDark, onNavigate }) => {
       {/* ================================================================== */}
       {/* 1. HERO STAGE — PURE FILTRA BELL PENDULUM TEXT-WIPE (OPTION B) */}
       {/* ================================================================== */}
-      <FiltraPendulumHero isDark={isDark} onNavigate={onNavigate} />
+      <FiltraPendulumHero isDark={isDark} />
 
       {/* ================================================================== */}
       {/* 2. FULL-WIDTH HORIZONTAL EDITORIAL INTRO CARD (LEFT HEADINGS / RIGHT PARA + BUTTONS) */}
@@ -6991,15 +6943,14 @@ const FiltraDedicatedPage = ({ isDark, onNavigate }) => {
 
           {/* Left Column: Identity + Main Headline */}
           <div className="lg:col-span-6 space-y-5 min-w-0">
-            <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <div className="flex items-center gap-3.5 min-w-0">
               <FiltraOriginalLogo size={54} className="drop-shadow-[0_8px_20px_rgba(124,107,255,0.35)]" />
-              <div className="min-w-0 space-y-1">
-                <div className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono font-bold tracking-wider uppercase bg-indigo-500/15 text-indigo-300 border border-indigo-400/30 max-w-full">
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>100% ON-DEVICE ANDROID SMART NOTIFICATION FILTER</span>
+              <div className="min-w-0">
+                <div className="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight">
+                  Filtra
                 </div>
-                <div className={`text-xs font-semibold ${pageMuted}`}>
-                  Filtra by Lakebird Software · Closed Beta
+                <div className={`text-sm font-normal leading-snug mt-0.5 ${pageMuted}`}>
+                  Smart Notification Filter
                 </div>
               </div>
             </div>
@@ -7952,6 +7903,34 @@ const FiltraDedicatedPage = ({ isDark, onNavigate }) => {
           </div>
         </div>
 
+        {/* Download Filtra Big Gradient CTA Card */}
+        <div
+          className={`relative rounded-[2.2rem] p-8 sm:p-11 border overflow-hidden text-center space-y-5 shadow-2xl ${
+            isDark
+              ? 'bg-gradient-to-br from-indigo-600/30 via-[#191438]/95 to-amber-500/25 border-indigo-400/35 shadow-indigo-950/50'
+              : 'bg-gradient-to-br from-indigo-100 via-violet-50 to-amber-100 border-indigo-300/70 shadow-indigo-900/10'
+          }`}
+        >
+          <div
+            className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full blur-3xl opacity-30"
+            style={{ background: 'radial-gradient(circle, #7C6BFF, #F59E0B, transparent 70%)' }}
+          />
+          <div className="relative z-10 flex flex-col items-center space-y-4">
+            <FiltraOriginalLogo size={62} className="drop-shadow-[0_10px_24px_rgba(124,107,255,0.4)]" />
+            <div className="space-y-2 max-w-xl">
+              <h3 className="text-2xl sm:text-4xl font-black tracking-tight">
+                Download Filtra: Smart Notification Filter
+              </h3>
+              <p className={`text-xs sm:text-sm leading-relaxed ${pageMuted}`}>
+                10-layer on-device notification firewall with instant OTP auto-copy, VIP contact bypass, Filter Box vault, and Stealth Mode — zero cloud, zero ads.
+              </p>
+            </div>
+            <div className="pt-1">
+              <GooglePlayBadge href={filtraApp.playStoreUrl || STUDIO_INFO.playStoreDevUrl} />
+            </div>
+          </div>
+        </div>
+
         {/* Collection Handoff back to FINLY */}
         <button
           type="button"
@@ -8319,10 +8298,6 @@ export default function App() {
           {/* HERO */}
           <section data-section-id="hero" className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-24 sm:pb-32">
             <div className="max-w-3xl space-y-7">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] font-mono font-bold uppercase tracking-widest bg-sky-500/15 text-sky-300 border border-sky-400/30">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                INDEPENDENT ANDROID STUDIO · {STUDIO_INFO.location}
-              </div>
               <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black tracking-[-0.035em] leading-[1.03]">
                 Thoughtful mobile software,{' '}
                 <span className="bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 bg-clip-text text-transparent">
@@ -8616,9 +8591,14 @@ export default function App() {
             </svg>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-center text-[11px] font-mono text-slate-400">
-            <span>© 2026 Lakebird Software · Stay curious. Keep creating.</span>
-            <span>{STUDIO_INFO.location}</span>
+          <div className="grid grid-cols-1 md:grid-cols-3 items-center gap-3 text-center">
+            <span className="text-[11px] font-mono text-slate-400 md:text-left">
+              © 2026 Lakebird Software by Prithveesh Bhat
+            </span>
+            <span className={`text-[13px] font-bold tracking-wide text-center ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
+              Stay Curious. Keep Creating
+            </span>
+            <span className="hidden md:block" aria-hidden="true" />
           </div>
         </div>
       </footer>
